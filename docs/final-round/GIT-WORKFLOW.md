@@ -25,6 +25,6 @@ git push -u origin <name>/<feature>
 gh pr create --repo irfanulhoquetaseen/Cloud-Sentinel --base final-dev --head <name>/<feature> --fill
 ```
 
-Check the base before submitting. Team feature PRs always target the fork's `final-dev`. The fork's `main` serves the live demo. Wait for one approval and all required CI checks.
+Work only in Taseen's fork. Open feature PRs into `irfanulhoquetaseen/Cloud-Sentinel:final-dev`. Contributors with write access may merge there once all five required CI checks pass. Zero teammate approvals are required. Until Taseen explicitly authorizes release, never push, sync or merge into either repository's `main`, use GitHub's Sync fork action, or deploy or promote a build to production on Render or Vercel.
 
-Between 7 and 14 December, Taseen opens the single final PR from the fork's `final-dev` to `abdullahalyf/Cloud-Sentinel:main` and uses **Create a merge commit** to preserve the team's commits and dates.
+When the team is ready and the submission window is confirmed, Taseen can open a single PR from the fork's `final-dev` to `abdullahalyf/Cloud-Sentinel:main` and use a normal merge commit. Publishing to the official repo and releasing the live demo are separate decisions.

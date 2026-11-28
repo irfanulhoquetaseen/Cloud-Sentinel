@@ -1,5 +1,7 @@
 # Tasks: Fojle (≈50% of the final-round work)
 
+> **Live demo freeze.** Work only in Taseen's fork. Open feature PRs into `irfanulhoquetaseen/Cloud-Sentinel:final-dev`. Contributors with write access may merge there once all five required CI checks pass. Zero teammate approvals are required. Until Taseen explicitly authorizes release, never push, sync or merge into either repository's `main`, use GitHub's Sync fork action, or deploy or promote a build to production on Render or Vercel.
+
 > **Agent brief:** You are working on CloudSentinel (repo: fork `irfanulhoquetaseen/Cloud-Sentinel`, branch base `final-dev`). Read `docs/final-round/README.md` first (rules, contracts C1 and C4, timeline). You own `telemetry/` and the new `integrations/` folder. Do not edit `brain/` or `dashboard/` except where a task below says so. Every feature: offline-safe fallback, tests with no network, docs, and a measured number with the command that reproduces it. Feature flags default OFF.
 
 Fojle owns the **data layer of the final product**: the incident memory that makes the judge smarter, how data gets in (bulk import), where it lives (vector DB, object storage, warehouse) and how humans get alerted (webhooks → n8n).

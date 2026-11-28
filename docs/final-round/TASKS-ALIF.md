@@ -1,5 +1,7 @@
 # Tasks: Alif (≈25% of the final-round work)
 
+> **Live demo freeze.** Work only in Taseen's fork. Open feature PRs into `irfanulhoquetaseen/Cloud-Sentinel:final-dev`. Contributors with write access may merge there once all five required CI checks pass. Zero teammate approvals are required. Until Taseen explicitly authorizes release, never push, sync or merge into either repository's `main`, use GitHub's Sync fork action, or deploy or promote a build to production on Render or Vercel.
+
 > **Agent brief:** You are working on CloudSentinel (repo: fork `irfanulhoquetaseen/Cloud-Sentinel`, branch base `final-dev`). Read `docs/final-round/README.md` first. You own `dashboard/web` (React 18 + Vite + TypeScript + TanStack Query + @xyflow/react + ECharts). The backend shapes come from contracts C2/C3; until Tamjid's endpoints exist, use typed mocks behind the same API client so nothing blocks you. Keep Vitest + Playwright + axe tests green. New UI must work in light and dark mode and at 1280px and 1920px widths.
 
 Alif makes CloudSentinel **look and feel like a finished product**, and designs the visuals the judges see on stage.
