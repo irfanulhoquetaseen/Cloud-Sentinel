@@ -1,5 +1,7 @@
 # Tasks: Tamjid (≈25% of the final-round work)
 
+> **Live demo freeze.** Work only in Taseen's fork. Open feature PRs into `irfanulhoquetaseen/Cloud-Sentinel:final-dev`. Contributors with write access may merge there once all five required CI checks pass. Zero teammate approvals are required. Until Taseen explicitly authorizes release, never push, sync or merge into either repository's `main`, use GitHub's Sync fork action, or deploy or promote a build to production on Render or Vercel.
+
 > **Agent brief:** You are working on CloudSentinel (repo: fork `irfanulhoquetaseen/Cloud-Sentinel`, branch base `final-dev`). Read `docs/final-round/README.md` first (rules, contracts C1–C4). You own `brain/` (engine, judge, API, MCP package). Fojle's `telemetry/memory` gives you `search_similar()` (C1); use it, don't reimplement it. Every change: tests with no network, feature flag default OFF, docs, and measured numbers with the command that reproduces them. Never change the deterministic fallback's behaviour (the published benchmarks depend on it).
 
 Tamjid makes the **brain smarter and more open**: the judge remembers past incidents, can run fully offline, and can use any OpenAI-compatible model.

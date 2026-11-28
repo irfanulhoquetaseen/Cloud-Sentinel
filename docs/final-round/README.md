@@ -32,7 +32,7 @@ Every one of these can be a **real feature that makes CloudSentinel better**, no
 
 We won the preliminary round on credibility ("measured, not just claimed"). Keep it:
 
-1. A feature counts only when it is **merged to `main`, tested, and documented**.
+1. A feature counts only when it is **merged to the official repo, tested, and documented** for the final submission. Team implementation and verification happen on the fork's `final-dev` first.
 2. Every AI feature ships with a **measured number** (accuracy, latency, cost) and the **exact command** that reproduces it.
 3. We tick a portal box **only after** step 1 and 2. If a feature is not finished by the freeze, we describe it under "Planned next", never as "used".
 4. If a number gets worse (e.g. RAG lowers accuracy), we **report it honestly** and explain. Judges respect that more than a perfect-looking table.
@@ -59,12 +59,12 @@ We won the preliminary round on credibility ("measured, not just claimed"). Keep
 |---|---|---|---|
 | W1 | Sat 29 Nov – Fri 5 Dec | **Contracts + foundations.** Memory schema + search API with an offline fallback (Fojle). Ollama + OpenAI-compatible providers (Tamjid). Figma file + new screen designs (Alif). | Contracts in `docs/CONTRACTS.md` merged; each owner has one PR merged with tests |
 | W2 | Sat 6 – Fri 12 Dec | **Core features.** Judge uses retrieved incidents (Tamjid). Hybrid search + bulk import + DuckDB (Fojle). Similar-incidents panel, alerts settings, import UI (Alif). Webhooks + n8n (Tamjid + Fojle). | `python -m pytest -q` green; RAG ablation numbers produced |
-| W3 | Sat 13 – Fri 19 Dec | **Integration + deploy + story.** Live demo on Render/Vercel with incident memory. Demo video v2 (≤ 3:00). Final pitch deck. | Live demo shows "Similar past incidents"; README + numbers updated |
+| W3 | Sat 13 – Fri 19 Dec | **Integration and rehearsal.** Rehearse incident memory locally. Demo video v2 (≤ 3:00). Final pitch deck. | Local rehearsal shows "Similar past incidents"; README + numbers updated |
 | Freeze | **Sat 20 Dec** | **Code freeze.** Only bug fixes after this. | tag `v3.0-final` |
 | W4 | Sun 21 – Thu 25 Dec | Rehearse the pitch 3×, update the portal (only built features), print backup screenshots, offline demo backup. | full dry run with a timer |
 
 Daily: 10-minute stand-up (text in the group is fine): yesterday / today / blocked.
-Every Friday: Taseen merges, deploys to the live demo and runs the full test suite.
+Every Friday, verify integration on final-dev and run the full test suite. Use a local rehearsal until Taseen authorizes a live release.
 
 ## 5. Contracts between people (agree these first, W1)
 
@@ -121,14 +121,14 @@ Signed with `CS_WEBHOOK_SECRET`. Delivery is fire-and-forget with 1 retry; it mu
 ## 6. Shared engineering rules
 
 - **Where we work:** the fork `irfanulhoquetaseen/Cloud-Sentinel`, integration branch **`final-dev`**. Never push to `main` (it runs the live demo).
-- **Branches:** `<name>/<feature>` cut from `final-dev` (e.g. `fojle/incident-memory`). Open the PR with **base = `final-dev`**. One feature per PR, Taseen reviews and merges.
+- **Branches:** `<name>/<feature>` cut from `final-dev` (e.g. `fojle/incident-memory`). Open the PR with **base = `final-dev`**. One feature per PR. Anyone with write access can merge into final-dev after all five required checks pass.
 - **Into the official repo:** between **7 and 14 Dec**, Taseen opens one PR `fork:final-dev → abdullahalyf/Cloud-Sentinel:main`, merged with **"Create a merge commit"** (never squash, never rewrite commit dates). Confirm the window rule with the organizers first.
 - **Daily sync:** `git fetch origin && git rebase origin/final-dev` on your feature branch before pushing.
 - **Folder ownership** (CODEOWNERS + CI folder guard): `brain/` Tamjid · `telemetry/` Fojle · `dashboard/` Alif · `infra/`, `render.yaml`, root docs: Taseen. New folders: `integrations/` (alerts emitter, n8n, warehouse, storage) → Fojle (Taseen updates CODEOWNERS in W1).
 - **Feature flags:** every new feature is off by default except where noted, so local runs and tests stay identical: `CS_MEMORY_ENABLED`, `CS_ALERTS_ENABLED`, `JUDGE_PROVIDER=ollama|openai_compat`.
 - **Tests:** `python -m pytest -q` and `cd dashboard/web && npx vitest run` must stay green on every PR. No network in tests (fake the HTTP clients).
 - **Secrets:** never in git. `.env` local, Render/Vercel dashboards for deploy. gitleaks runs in CI.
-- **Live demo is sacred:** nobody changes Render/Vercel settings except Taseen. Render runs `JUDGE_PROVIDER=fallback` and `CS_DEMO_BUDGET_USD=100`. New features reach the demo only through a Friday deploy.
+- **Live demo is sacred:** nobody changes Render/Vercel settings except Taseen. Render runs `JUDGE_PROVIDER=fallback` and `CS_DEMO_BUDGET_USD=100`. Work only in Taseen's fork. Open feature PRs into `irfanulhoquetaseen/Cloud-Sentinel:final-dev`. Contributors with write access may merge there once all five required CI checks pass. Zero teammate approvals are required. Until Taseen explicitly authorizes release, never push, sync or merge into either repository's `main`, use GitHub's Sync fork action, or deploy or promote a build to production on Render or Vercel.
 - **Docs per feature:** update `README.md` (feature table + AI section), `docs/TOOLING.md`, `.env.example`, and a results row with the command that reproduces the number.
 - **Log your AI usage honestly** in `docs/TOOLING.md`: which agent/IDE, which MCP servers you actually used, which frontend AI builder you actually used. The portal answers come from this file.
 
@@ -138,7 +138,7 @@ Signed with `CS_WEBHOOK_SECRET`. Delivery is fire-and-forget with 1 retry; it mu
 - [ ] W1: enable `pgvector` on the Supabase project (Database → Extensions → `vector`) and give Fojle a Supabase **staging** project or schema (never test on the demo data).
 - [ ] W1: adopt **GitHub Spec-Kit** for F1–F4 (one short spec per feature under `specs/`), so the AI-DLC answer is real.
 - [ ] W2: CI job that runs the RAG ablation on the 70 labelled incidents nightly (`eval/` or `brain/judge_eval.py`), reports accuracy with vs without memory.
-- [ ] W3: deploy: Render gets Supabase env vars + `CS_MEMORY_ENABLED=true` + `CS_EMBED_PROVIDER=hash` (or gemini if stable); seed the demo memory with ~20 synthetic past incidents so "Similar past incidents" has content on first load. Keep the SQLite fallback working.
+- [ ] Only after Taseen explicitly authorizes a production release: Render gets Supabase env vars + `CS_MEMORY_ENABLED=true` + `CS_EMBED_PROVIDER=hash` (or gemini if stable); seed the demo memory with ~20 synthetic past incidents so "Similar past incidents" has content on first load. Keep the SQLite fallback working.
 - [ ] W3: demo video v2 (≤ 3:00, normal voice speed): 3 AM loop → judge cites a similar past incident → one-click heal → Slack alert arrives via n8n → ROI. Re-use the overlay style from v1.
 - [ ] W4: update the portal only with merged features (see section 8), re-check every link, keep the "Planned next" text for anything unfinished.
 - [ ] W4: offline backup: a local `python -m brain --fake` + `npm run dev` that works without internet, and screenshots of every screen.
