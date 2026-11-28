@@ -5,6 +5,8 @@ for (`docs/tasks/<name>.md`) and `docs/CONTRACTS.md`.
 
 For final-round work, read the named brief in `docs/final-round/TASKS-<NAME>.md` and the final-round README. These assignments supersede the earlier individual backlogs and agent loop below. Branch from the fork's `final-dev` and open feature PRs against it. Shared contract changes still use the contract owners and branch.
 
+Orin's final-round PR report is read-only. Follow [OR-1](docs/final-round/TASKS-ORIN.md) and return the report in chat.
+
 ## What this project is
 CloudSentinel is a circuit breaker and control tower for AI agents. Agents send OpenTelemetry
 spans. The **brain** detects loops, overspend and bad tool calls, a Claude judge decides gray-zone

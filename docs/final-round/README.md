@@ -10,6 +10,7 @@
 | `TASKS-FOJLE.md` | Fojle (**~50% of the work**) | data + integrations: incident memory (pgvector + hybrid search), embeddings, bulk import, DuckDB warehouse, object storage, alert webhooks + n8n, tunnel, demo seed data |
 | `TASKS-TAMJID.md` | Tamjid (**~25%**) | brain: RAG-aware judge + ablation, Ollama + OpenAI-compatible providers, new API endpoints, MCP upgrades |
 | `TASKS-ALIF.md` | Alif (**~25%**) | design + dashboard: Figma, design system, new screens, final pitch deck visuals |
+| [TASKS-ORIN.md](TASKS-ORIN.md) | Orin | Read-only report on open and merged feature PRs and their CI results for Taseen |
 
 > **For AI agents (Claude Code, Codex, Antigravity):** read this README first, then only your owner's TASKS file. Respect folder ownership and the contracts in section 5. Never change another owner's folder without the change being listed in a contract.
 
