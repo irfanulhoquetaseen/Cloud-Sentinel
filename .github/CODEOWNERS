@@ -9,6 +9,7 @@
 /docker-compose.yml     @irfanulhoquetaseen
 /dashboard/             @tamjidul04
 /telemetry/             @mdfojlerabby4
+/integrations/          @mdfojlerabby4
 /eval/                  @anika-322-orin
 /shared/                @abdullahalyf @irfanulhoquetaseen
 /shared/store.py        @abdullahalyf @irfanulhoquetaseen @mdfojlerabby4
