@@ -33,7 +33,7 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
   - `ollama`: `nomic-embed-text` (or similar) via `http://localhost:11434/api/embeddings`.
   - `hash`: deterministic hashing-trick vector (e.g. 384-dim, token n-grams); the offline default for tests and `--fake`.
   - Store `embed_provider` + `embed_model` + `dim` per row; refuse to mix dimensions in one search.
-- Settings in `shared/config.py` (coordinate with Alif: one small PR touching config): `CS_MEMORY_ENABLED=false`, `CS_EMBED_PROVIDER=hash`, `CS_EMBED_MODEL=`, `CS_MEMORY_K=3`.
+- Settings in `shared/config.py` (coordinate the settings with Tamjid and request one contract PR from Alif and Taseen): `CS_MEMORY_ENABLED=false`, `CS_EMBED_PROVIDER=hash`, `CS_EMBED_MODEL=`, `CS_MEMORY_K=3`.
 - **Tests** (`telemetry/tests/test_memory_*.py`): index → search returns itself first; filters by `pattern`; `exclude_doc_ids` works; SQLite and a fake Supabase client behave the same; dimension mismatch raises.
 
 **Done when:** `search_similar("agent retries a failing orders API with reworded prompts")` returns the seeded loop incidents first, on SQLite, with no network.
@@ -42,7 +42,7 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
 
 - `search_similar` fuses vector rank and keyword rank with **Reciprocal Rank Fusion** (`1/(60+rank)`), returns `score`, `vector_score`, `keyword_score`.
 - **Contextual chunking (Anthropic-style):** before embedding, prepend a short context header to each chunk: `"[agent=beta pattern=infinite_loop outcome=healed] "`. For long post-mortems, split by section (symptoms / root cause / fix / impact): variable, structure-aware chunks with max ~800 chars, each with the header.
-- Optional, only if time: query rewriting (turn raw detector signals into a natural-language query) — coordinate with Alif.
+- Optional, only if time: query rewriting (turn raw detector signals into a natural-language query) — coordinate with Tamjid.
 - **Measure** retrieval quality on the 70 labelled incidents (`brain/eval_data/incidents.jsonl`): leave-one-out, does the top-3 contain an incident with the same `pattern`? Report **hit@1, hit@3, MRR** for: vector only, keyword only, hybrid, hybrid + contextual header. Script: `telemetry/memory/eval_retrieval.py`. Write the table to `docs/research/memory-eval.md` with the command.
 
 ## FJ-3 Auto-indexing (W2)
@@ -52,12 +52,12 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
   - a heal proposal applied/approved → update `fix` + `outcome="healed"`
   - a post-mortem generated → `kind="postmortem"` chunks
 - Do it **off the tick loop** (a background queue / thread); indexing must never add latency to a tick. Add a test that a slow embedder does not slow `engine.tick()` (fake embedder with sleep).
-- The hook in `brain/engine.py` is Alif's file: provide a one-line function `telemetry.memory.on_event(event)` and send Alif the exact line to add (contract C1).
+- The hook in `brain/engine.py` is Tamjid's file: provide a one-line function `telemetry.memory.on_event(event)` and send Tamjid the exact line to add (contract C1).
 
 ## FJ-4 Bulk import (W2)
 
 - `telemetry/memory/importer.py`: accepts CSV or JSONL with columns `agent_id, pattern, symptoms, root_cause, fix, outcome, created_at`. Validate with pydantic; return `{"imported", "skipped", "errors":[{line, message}]}`; dedupe by content hash.
-- Alif wires `POST /v1/memory/import` to it (contract C2); Tamjid builds the upload UI.
+- Tamjid wires `POST /v1/memory/import` to it (contract C2); Alif builds the upload UI.
 - Ship `examples/incident-history.sample.csv` (20 synthetic rows, clearly marked synthetic).
 - Tests: good file, bad rows, duplicate rows, wrong encoding.
 
@@ -69,7 +69,7 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
 ## FJ-6 Alerts: emitter + n8n + tunnel (W2)
 
 - `integrations/alerts/emitter.py`: `emit(event: dict)` implementing contract C4: JSON payload, HMAC-SHA256 signature header `X-CS-Signature` with `CS_WEBHOOK_SECRET`, timeout 3 s, 1 retry, background thread, never raises into the caller. Settings: `CS_ALERTS_ENABLED=false`, `CS_WEBHOOK_URL`, `CS_WEBHOOK_SECRET`, `CS_ALERT_MIN_SEVERITY=warn`. Tests with a fake HTTP server.
-- Alif adds the call sites in the engine (paused / killed / tool held / healed). Send him the event names.
+- Tamjid adds the call sites in the engine (paused / killed / tool held / healed). Send him the event names.
 - `integrations/n8n/`:
   - `docker-compose.n8n.yml` (self-hosted n8n),
   - `cloudsentinel-alerts.workflow.json`: Webhook node → verify HMAC (Code node) → IF severity → Slack message + email (Gmail/SMTP node) → respond 200. Message: agent, event, reason, dollars saved, dashboard link.
@@ -86,7 +86,7 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
 
 ## FJ-8 Post-mortem archive in object storage (W3)
 
-- When a post-mortem is generated (or via `python -m integrations.storage archive`), upload Markdown + JSON to a **Supabase Storage** bucket `postmortems/` (S3-compatible); keep a local folder fallback. Return a signed URL; Alif can expose it in `/v1/incidents/{id}/postmortem` as `archive_url`.
+- When a post-mortem is generated (or via `python -m integrations.storage archive`), upload Markdown + JSON to a **Supabase Storage** bucket `postmortems/` (S3-compatible); keep a local folder fallback. Return a signed URL; Tamjid can expose it in `/v1/incidents/{id}/postmortem` as `archive_url`.
 - Tests with a fake storage client.
 
 ## FJ-9 Docs + measurements (W3)
