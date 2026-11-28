@@ -5,7 +5,7 @@ versions used `.agent/rules/`). Antigravity also reads the root `AGENTS.md`. **T
 is the full rulebook. Read it first.** These are the rules that matter most:
 
 1. **Never edit outside your owner's folder.** Taseen → `infra/`, `.github/`, `docker-compose.yml`,
-   `docs/`, `README.md`, `AGENTS.md`, `.agents/`. Tamjid → `dashboard/`. If a change is needed
+   `docs/`, `README.md`, `AGENTS.md`, `.agents/`. Alif → `dashboard/`. Tamjid → `brain/`. If a change is needed
    elsewhere, stop and explain it in your final message instead of making it.
 2. **Never change `shared/`** (contracts, config, store protocol, mocks) unless the task explicitly says so.
 3. `dashboard/` talks to the system ONLY through `dashboard/api_client.py` (HTTP to the C2 API).

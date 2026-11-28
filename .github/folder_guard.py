@@ -6,8 +6,8 @@ Rules:
 - taseen/   → anything
 - fojle/    → telemetry/, shared/store.py
 - orin/     → eval/
-- tamjid/   → dashboard/
-- alif/     → brain/, docs/tasks/alif.md, docs/SUMMARY_BN.md, docs/research/, docs/evidence/, scripts/, docs/STATUS_BN.md
+- alif/     → dashboard/, docs/TOOLING.md
+- tamjid/   → brain/, docs/tasks/tamjid.md, docs/SUMMARY_BN.md, docs/research/, docs/evidence/, scripts/, docs/STATUS_BN.md
 - contract/ → shared/, docs/CONTRACTS.md, docs/ARCHITECTURE.md, telemetry/db/schema.sql, shared/mocks/, .env.example
 - Any branch may also edit docs/tasks/*.md ("Notes" and "Contract requests" sections)
 """
@@ -22,10 +22,10 @@ import sys
 PREFIX_RULES = {
     "fojle/": lambda path: path.startswith("telemetry/") or path == "shared/store.py",
     "orin/": lambda path: path.startswith("eval/"),
-    "tamjid/": lambda path: path.startswith("dashboard/"),
-    "alif/": lambda path: (
+    "alif/": lambda path: path.startswith("dashboard/") or path == "docs/TOOLING.md",
+    "tamjid/": lambda path: (
         path.startswith("brain/")
-        or path == "docs/tasks/alif.md"
+        or path == "docs/tasks/tamjid.md"
         or path == "docs/SUMMARY_BN.md"
         or path.startswith("docs/research/")
         or path.startswith("docs/evidence/")
@@ -106,7 +106,7 @@ def run_self_tests() -> None:
     assert is_allowed("orin/test", "eval/roi.py")
     assert is_allowed("orin/test", "eval/tests/test_roi.py")
     assert is_allowed("orin/test", "docs/tasks/orin.md")
-    assert is_allowed("orin/test", "docs/tasks/alif.md")
+    assert is_allowed("orin/test", "docs/tasks/tamjid.md")
     assert not is_allowed("orin/test", "brain/engine.py")
     assert not is_allowed("orin/test", "telemetry/collector/app.py")
 
@@ -118,24 +118,25 @@ def run_self_tests() -> None:
     assert not is_allowed("fojle/db", "shared/config.py")
     assert not is_allowed("fojle/db", "brain/engine.py")
 
-    # tamjid
-    assert is_allowed("tamjid/ui", "dashboard/app.py")
-    assert is_allowed("tamjid/ui", "dashboard/api_client.py")
-    assert is_allowed("tamjid/ui", "docs/tasks/tamjid.md")
-    assert not is_allowed("tamjid/ui", "brain/api.py")
-
     # alif
-    assert is_allowed("alif/a1", "brain/engine.py")
-    assert is_allowed("alif/a1", "brain/judge.py")
-    assert is_allowed("alif/a1", "docs/tasks/alif.md")
-    assert is_allowed("alif/a1", "docs/SUMMARY_BN.md")
-    assert is_allowed("alif/a1", "docs/research/judge-eval.md")
-    assert is_allowed("alif/a1", "docs/evidence/demo_run.md")
-    assert is_allowed("alif/a1", "scripts/status.py")
-    assert is_allowed("alif/a1", "docs/STATUS_BN.md")
-    assert is_allowed("alif/a1", "docs/tasks/taseen.md")
-    assert not is_allowed("alif/a1", "shared/contracts.py")
-    assert not is_allowed("alif/a1", "dashboard/app.py")
+    assert is_allowed("alif/ui", "docs/TOOLING.md")
+    assert is_allowed("alif/ui", "dashboard/app.py")
+    assert is_allowed("alif/ui", "dashboard/api_client.py")
+    assert is_allowed("alif/ui", "docs/tasks/alif.md")
+    assert not is_allowed("alif/ui", "brain/api.py")
+
+    # tamjid
+    assert is_allowed("tamjid/a1", "brain/engine.py")
+    assert is_allowed("tamjid/a1", "brain/judge.py")
+    assert is_allowed("tamjid/a1", "docs/tasks/tamjid.md")
+    assert is_allowed("tamjid/a1", "docs/SUMMARY_BN.md")
+    assert is_allowed("tamjid/a1", "docs/research/judge-eval.md")
+    assert is_allowed("tamjid/a1", "docs/evidence/demo_run.md")
+    assert is_allowed("tamjid/a1", "scripts/status.py")
+    assert is_allowed("tamjid/a1", "docs/STATUS_BN.md")
+    assert is_allowed("tamjid/a1", "docs/tasks/taseen.md")
+    assert not is_allowed("tamjid/a1", "shared/contracts.py")
+    assert not is_allowed("tamjid/a1", "dashboard/app.py")
 
     # contract
     assert is_allowed("contract/c1", "shared/contracts.py")
@@ -160,7 +161,7 @@ def run_self_tests() -> None:
 
     # unknown prefix
     assert not is_allowed("random/branch", "brain/engine.py")
-    assert is_allowed("random/branch", "docs/tasks/alif.md")
+    assert is_allowed("random/branch", "docs/tasks/tamjid.md")
 
     print("All folder guard self-tests passed successfully!")
 
@@ -229,8 +230,8 @@ def main() -> None:
         print("\nAllowed folders per AGENTS.md:", file=sys.stderr)
         print("  - fojle/    → telemetry/, shared/store.py, docs/tasks/*.md", file=sys.stderr)
         print("  - orin/     → eval/, docs/tasks/*.md", file=sys.stderr)
-        print("  - tamjid/   → dashboard/, docs/tasks/*.md", file=sys.stderr)
-        print("  - alif/     → brain/, docs/tasks/alif.md, docs/SUMMARY_BN.md, docs/research/, docs/evidence/, scripts/, docs/STATUS_BN.md, docs/tasks/*.md", file=sys.stderr)
+        print("  - alif/     → dashboard/, docs/TOOLING.md, docs/tasks/*.md", file=sys.stderr)
+        print("  - tamjid/   → brain/, docs/tasks/tamjid.md, docs/SUMMARY_BN.md, docs/research/, docs/evidence/, scripts/, docs/STATUS_BN.md, docs/tasks/*.md", file=sys.stderr)
         print("  - contract/ → shared/, docs/CONTRACTS.md, docs/ARCHITECTURE.md, telemetry/db/schema.sql, .env.example, docs/tasks/*.md", file=sys.stderr)
         print("  - taseen/   → anything", file=sys.stderr)
         sys.exit(1)

@@ -8,8 +8,8 @@
 |---|---|---|
 | `README.md` (this file) | everyone | the why, the rules, the timeline, the contracts between people |
 | `TASKS-FOJLE.md` | Fojle (**~50% of the work**) | data + integrations: incident memory (pgvector + hybrid search), embeddings, bulk import, DuckDB warehouse, object storage, alert webhooks + n8n, tunnel, demo seed data |
-| `TASKS-ALIF.md` | Alif (**~25%**) | brain: RAG-aware judge + ablation, Ollama + OpenAI-compatible providers, new API endpoints, MCP upgrades |
-| `TASKS-TAMJID.md` | Tamjid (**~25%**) | design + dashboard: Figma, design system, new screens, final pitch deck visuals |
+| `TASKS-TAMJID.md` | Tamjid (**~25%**) | brain: RAG-aware judge + ablation, Ollama + OpenAI-compatible providers, new API endpoints, MCP upgrades |
+| `TASKS-ALIF.md` | Alif (**~25%**) | design + dashboard: Figma, design system, new screens, final pitch deck visuals |
 
 > **For AI agents (Claude Code, Codex, Antigravity):** read this README first, then only your owner's TASKS file. Respect folder ownership and the contracts in section 5. Never change another owner's folder without the change being listed in a contract.
 
@@ -41,15 +41,15 @@ We won the preliminary round on credibility ("measured, not just claimed"). Keep
 
 | # | Feature | Product value | Owner(s) | Est. points |
 |---|---|---|---|---|
-| F1 | **Incident memory (RAG)**: past incidents, verdicts, fixes and post-mortems are embedded and retrieved when a new agent misbehaves | the judge says "seen this before, fixed by X", better root cause and faster heal | Fojle (store, search) + Alif (judge use) + Tamjid (UI) | ~17 AI + 3–5 data/pre-judge |
-| F2 | **Ollama local judge** (offline, privacy-safe) | no agent data leaves the machine; works with zero API keys but still real AI | Alif | ~6 AI + ~13 pre-judge |
-| F3 | **OpenAI-compatible judge provider** (OpenAI / DeepSeek / Groq / OpenRouter) | customers bring their own model; we compare providers on the same eval | Alif | ~3–6 AI |
-| F4 | **Alerts → n8n** (Slack / email escalation via outbound webhooks) | on-call humans get paged at 3 AM | Fojle (emitter + n8n) + Alif (2-line hook in engine, API) + Tamjid (settings UI) | ~4–6 pre-judge |
+| F1 | **Incident memory (RAG)**: past incidents, verdicts, fixes and post-mortems are embedded and retrieved when a new agent misbehaves | the judge says "seen this before, fixed by X", better root cause and faster heal | Fojle (store, search) + Tamjid (judge use) + Alif (UI) | ~17 AI + 3–5 data/pre-judge |
+| F2 | **Ollama local judge** (offline, privacy-safe) | no agent data leaves the machine; works with zero API keys but still real AI | Tamjid | ~6 AI + ~13 pre-judge |
+| F3 | **OpenAI-compatible judge provider** (OpenAI / DeepSeek / Groq / OpenRouter) | customers bring their own model; we compare providers on the same eval | Tamjid | ~3–6 AI |
+| F4 | **Alerts → n8n** (Slack / email escalation via outbound webhooks) | on-call humans get paged at 3 AM | Fojle (emitter + n8n) + Tamjid (2-line hook in engine, API) + Alif (settings UI) | ~4–6 pre-judge |
 | F5 | **Analytics warehouse** (spans → Parquet → DuckDB reports) | weekly cost and incident reports without loading production DB | Fojle | ~3–5 data |
 | F6 | **Post-mortem archive in object storage** (Supabase Storage, S3-compatible) | durable, shareable incident reports | Fojle | ~1–2 data |
-| F7 | **Bulk import of past incidents** (CSV / JSONL upload) | seed the incident memory from a company's history on day 1 | Fojle (backend) + Tamjid (upload UI) | ~1–2 data |
-| F8 | **MCP upgrades**: `find_similar_incidents` tool, MCP resources for post-mortems, PyPI release, used from multiple clients | AI supervisors get memory too | Alif | ~3–5 AI |
-| F9 | **Design system + Figma + final deck visuals** | a product that looks finished; Proof link | Tamjid | ~3 proof + pitch quality |
+| F7 | **Bulk import of past incidents** (CSV / JSONL upload) | seed the incident memory from a company's history on day 1 | Fojle (backend) + Alif (upload UI) | ~1–2 data |
+| F8 | **MCP upgrades**: `find_similar_incidents` tool, MCP resources for post-mortems, PyPI release, used from multiple clients | AI supervisors get memory too | Tamjid | ~3–5 AI |
+| F9 | **Design system + Figma + final deck visuals** | a product that looks finished; Proof link | Alif | ~3 proof + pitch quality |
 
 **Explicitly out of scope** (does not fit the product, would look forced): Graph DB, lakehouse, web scrapers, OCR, speech-to-text, fine-tuning. If someone has spare time, they improve tests and the demo instead.
 
@@ -57,8 +57,8 @@ We won the preliminary round on credibility ("measured, not just claimed"). Keep
 
 | Week | Dates | Goal | Exit check |
 |---|---|---|---|
-| W1 | Sat 29 Nov – Fri 5 Dec | **Contracts + foundations.** Memory schema + search API with an offline fallback (Fojle). Ollama + OpenAI-compatible providers (Alif). Figma file + new screen designs (Tamjid). | Contracts in `docs/CONTRACTS.md` merged; each owner has one PR merged with tests |
-| W2 | Sat 6 – Fri 12 Dec | **Core features.** Judge uses retrieved incidents (Alif). Hybrid search + bulk import + DuckDB (Fojle). Similar-incidents panel, alerts settings, import UI (Tamjid). Webhooks + n8n (Alif + Fojle). | `python -m pytest -q` green; RAG ablation numbers produced |
+| W1 | Sat 29 Nov – Fri 5 Dec | **Contracts + foundations.** Memory schema + search API with an offline fallback (Fojle). Ollama + OpenAI-compatible providers (Tamjid). Figma file + new screen designs (Alif). | Contracts in `docs/CONTRACTS.md` merged; each owner has one PR merged with tests |
+| W2 | Sat 6 – Fri 12 Dec | **Core features.** Judge uses retrieved incidents (Tamjid). Hybrid search + bulk import + DuckDB (Fojle). Similar-incidents panel, alerts settings, import UI (Alif). Webhooks + n8n (Tamjid + Fojle). | `python -m pytest -q` green; RAG ablation numbers produced |
 | W3 | Sat 13 – Fri 19 Dec | **Integration + deploy + story.** Live demo on Render/Vercel with incident memory. Demo video v2 (≤ 3:00). Final pitch deck. | Live demo shows "Similar past incidents"; README + numbers updated |
 | Freeze | **Sat 20 Dec** | **Code freeze.** Only bug fixes after this. | tag `v3.0-final` |
 | W4 | Sun 21 – Thu 25 Dec | Rehearse the pitch 3×, update the portal (only built features), print backup screenshots, offline demo backup. | full dry run with a timer |
@@ -70,7 +70,7 @@ Every Friday: Taseen merges, deploys to the live demo and runs the full test sui
 
 Write these into `docs/CONTRACTS.md` (new section "§9 Final round") before coding. Changing a contract needs a message in the group.
 
-### C1: Incident memory API (Fojle provides, Alif + Tamjid consume)
+### C1: Incident memory API (Fojle provides, Tamjid + Alif consume)
 Python module `telemetry/memory/` (Fojle):
 ```python
 @dataclass
@@ -98,7 +98,7 @@ def search_similar(query: str, k: int = 3, *, pattern: str | None = None,
 - Works with **Supabase (pgvector + Postgres full-text)** and falls back to **SQLite (FTS5 + numpy cosine)** with no setup. Tests must run offline.
 - Embeddings via `CS_EMBED_PROVIDER = gemini | ollama | hash` (`hash` = deterministic offline fallback for tests and the `--fake` demo).
 
-### C2: C2 API endpoints (Alif adds to `brain/api.py`, Tamjid consumes)
+### C2: C2 API endpoints (Tamjid adds to `brain/api.py`, Alif consumes)
 - `GET /v1/agents/{agent_id}/similar-incidents?k=3` → `{"items": [MemoryMatch...]}`
 - `GET /v1/incidents/{incident_id}/similar?k=3`
 - `POST /v1/memory/import` (multipart CSV/JSONL) → `{"imported": n, "skipped": m, "errors": [...]}`
@@ -106,10 +106,10 @@ def search_similar(query: str, k: int = 3, *, pattern: str | None = None,
 - `GET /v1/alerts/config`, `PUT /v1/alerts/config`, `POST /v1/alerts/test`
 Update `contract-2` OpenAPI and bump the contract version.
 
-### C3: Verdict additions (Alif)
+### C3: Verdict additions (Tamjid)
 `Verdict` gains optional `similar_incidents: list[{doc_id, score, fix}]` and `provider: str`. The dashboard shows them if present and ignores them if absent.
 
-### C4: Alert webhook payload (Fojle's `integrations/alerts` emits, Fojle's n8n consumes; Alif calls `emit()` from the engine)
+### C4: Alert webhook payload (Fojle's `integrations/alerts` emits, Fojle's n8n consumes; Tamjid calls `emit()` from the engine)
 ```json
 {"event": "incident.opened|agent.paused|agent.killed|tool.held|agent.healed",
  "agent_id": "beta", "severity": "warn|critical", "reason": "...",
@@ -124,7 +124,7 @@ Signed with `CS_WEBHOOK_SECRET`. Delivery is fire-and-forget with 1 retry; it mu
 - **Branches:** `<name>/<feature>` cut from `final-dev` (e.g. `fojle/incident-memory`). Open the PR with **base = `final-dev`**. One feature per PR, Taseen reviews and merges.
 - **Into the official repo:** between **7 and 14 Dec**, Taseen opens one PR `fork:final-dev → abdullahalyf/Cloud-Sentinel:main`, merged with **"Create a merge commit"** (never squash, never rewrite commit dates). Confirm the window rule with the organizers first.
 - **Daily sync:** `git fetch origin && git rebase origin/final-dev` on your feature branch before pushing.
-- **Folder ownership** (CODEOWNERS + CI folder guard): `brain/` Alif · `telemetry/` Fojle · `dashboard/` Tamjid · `infra/`, `render.yaml`, root docs: Taseen. New folders: `integrations/` (alerts emitter, n8n, warehouse, storage) → Fojle (Taseen updates CODEOWNERS in W1).
+- **Folder ownership** (CODEOWNERS + CI folder guard): `brain/` Tamjid · `telemetry/` Fojle · `dashboard/` Alif · `infra/`, `render.yaml`, root docs: Taseen. New folders: `integrations/` (alerts emitter, n8n, warehouse, storage) → Fojle (Taseen updates CODEOWNERS in W1).
 - **Feature flags:** every new feature is off by default except where noted, so local runs and tests stay identical: `CS_MEMORY_ENABLED`, `CS_ALERTS_ENABLED`, `JUDGE_PROVIDER=ollama|openai_compat`.
 - **Tests:** `python -m pytest -q` and `cd dashboard/web && npx vitest run` must stay green on every PR. No network in tests (fake the HTTP clients).
 - **Secrets:** never in git. `.env` local, Render/Vercel dashboards for deploy. gitleaks runs in CI.
@@ -154,10 +154,10 @@ Signed with `CS_WEBHOOK_SECRET`. Delivery is fire-and-forget with 1 retry; it mu
 | MCP servers we built | cloudsentinel-mcp (+ resources), reused across Claude Desktop / Claude Code / remote | F8 |
 | MCP servers we used | only those really used during dev (e.g. GitHub, Playwright, Supabase MCP) | logged in TOOLING.md |
 | Workflow automation | n8n (+ bonus), GitHub Actions | F4 |
-| Frontend AI builders | only tools Tamjid really used (e.g. Lovable, v0) | logged in TOOLING.md |
+| Frontend AI builders | only tools Alif really used (e.g. Lovable, v0) | logged in TOOLING.md |
 | Data: storage targets | Relational, Vector DB, Object storage, Data warehouse (DuckDB) | F1, F5, F6 |
 | Data: formats | Parquet (+ existing) | F5 |
 | Data: source types | User uploads / bulk import | F7 |
 | Tunneling | Cloudflare Tunnel (+ notes) | F4 dev setup |
 | AI-DLC | GitHub Spec-Kit (+ AGENTS.md, Antigravity rules) | Taseen W1 |
-| Proof: Figma link | Tamjid's Figma file (view link) | F9 |
+| Proof: Figma link | Alif's Figma file (view link) | F9 |
