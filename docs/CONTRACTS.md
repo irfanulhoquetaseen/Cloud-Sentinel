@@ -929,3 +929,35 @@ path traversal, a URL to a host that is not on `CS_INJECTION_ALLOWED_HOSTS`, too
 
 The judge's `pattern` may now be `unsafe_tool_input` as well as `prompt_injection` (both added to
 `shared.contracts.PATTERNS`).
+
+---
+
+## 12. Final-round contracts
+
+### C1: Incident memory API (Fojle provides, Tamjid + Alif consume)
+Python module `telemetry/memory/` (Fojle):
+```python
+@dataclass
+class MemoryDoc:
+    doc_id: str            # e.g. "incident:42" or "postmortem:42" or "import:abc"
+    kind: str              # "incident" | "verdict" | "postmortem" | "import"
+    agent_id: str | None
+    pattern: str | None    # e.g. "infinite_loop", "token_bomb", "risky_tool"
+    text: str              # what gets embedded (symptoms + root cause + fix)
+    fix: str | None        # the patch / action that worked
+    outcome: str | None    # "healed" | "killed" | "approved" | "denied" | ...
+    created_at: str
+
+@dataclass
+class MemoryMatch:
+    doc: MemoryDoc
+    score: float           # fused score 0..1
+    vector_score: float
+    keyword_score: float
+
+def index_doc(doc: MemoryDoc) -> None: ...
+def search_similar(query: str, k: int = 3, *, pattern: str | None = None,
+                   exclude_doc_ids: set[str] | None = None) -> list[MemoryMatch]: ...
+```
+- Works with **Supabase (pgvector + Postgres full-text)** and falls back to **SQLite (FTS5 + numpy cosine)** with no setup. Tests must run offline.
+- Embeddings via `CS_EMBED_PROVIDER = gemini | ollama | hash` (`hash` = deterministic offline fallback for tests and the `--fake` demo).
