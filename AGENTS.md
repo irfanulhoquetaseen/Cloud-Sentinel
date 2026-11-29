@@ -26,7 +26,7 @@ eval/roi <-- brain/api /v1/roi
 | `brain/` | Tamjid | `tamjid/` |
 | `infra/`, `.github/`, `docker-compose.yml`, `README.md`, `AGENTS.md`, `.agents/`, `docs/` (except the two below) | Taseen | `taseen/` |
 | `dashboard/` | Alif | `alif/` |
-| `telemetry/` + the `SupabaseStore` class in `shared/store.py` | Fojle | `fojle/` |
+| `telemetry/`, `integrations/` + the `SupabaseStore` class in `shared/store.py` | Fojle | `fojle/` |
 | `eval/` | Orin | `orin/` |
 | `shared/`, `docs/CONTRACTS.md`, `docs/ARCHITECTURE.md` | Alif + Taseen (THE CONTRACT) | `contract/` |
 
