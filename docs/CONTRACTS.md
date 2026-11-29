@@ -934,6 +934,10 @@ The judge's `pattern` may now be `unsafe_tool_input` as well as `prompt_injectio
 
 ## 12. Final-round contracts
 
+The ownership table in §1 records the preliminary round. For final-round work on the fork's `final-dev`, Tamjid owns `brain/` (`tamjid/*`), Alif owns `dashboard/` (`alif/*`), and Fojle owns `telemetry/` and `integrations/` (`fojle/*`). Orin has a read-only PR reporting task. Alif and Taseen continue to own shared contracts.
+
+C1–C4 below describe the planned interfaces. The running API still generates its OpenAPI version from `shared.contracts.CONTRACT_VERSION`. Update the real API, mock and version together when the corresponding contract is implemented.
+
 ### C1: Incident memory API (Fojle provides, Tamjid + Alif consume)
 Python module `telemetry/memory/` (Fojle):
 ```python
@@ -961,3 +965,43 @@ def search_similar(query: str, k: int = 3, *, pattern: str | None = None,
 ```
 - Works with **Supabase (pgvector + Postgres full-text)** and falls back to **SQLite (FTS5 + numpy cosine)** with no setup. Tests must run offline.
 - Embeddings via `CS_EMBED_PROVIDER = gemini | ollama | hash` (`hash` = deterministic offline fallback for tests and the `--fake` demo).
+
+### C2: Final-round REST API
+
+Tamjid implements the endpoints in the brain. Alif consumes them through the dashboard API client and can use typed mocks while implementation is pending. Fojle supplies the incident store, importer and alert emitter.
+
+| Method and path | Planned behavior |
+|---|---|
+| `GET /v1/agents/{agent_id}/similar-incidents?k=3` | Returns `{"items": [...]}` containing C1 `MemoryMatch` objects. |
+| `GET /v1/incidents/{incident_id}/similar?k=3` | Returns similar incidents for the selected incident. The owners must agree on the response and how to link a match to its post-mortem. |
+| `POST /v1/memory/import` | Accepts a multipart CSV or JSONL upload. Returns counts `imported` and `skipped`, and `errors` entries with `line` and `message`. |
+| `GET /v1/judge/providers` | Reports configured providers and the active provider. The dashboard displays these read-only. |
+| `GET /v1/alerts/config`, `PUT /v1/alerts/config` | Reads or updates the webhook URL, minimum severity and enabled state. The API and dashboard must keep the signing secret private. |
+| `POST /v1/alerts/test` | Sends a test alert and reports success or failure. |
+
+Before wiring the dashboard or MCP to the real API, record the remaining wire details in a contract PR. These include the multipart field name, provider and alert response fields, and disabled, empty and error responses. The MCP text-search and recent-memory inputs also need an agreed interface if required by TM-5.
+
+### C3: Optional verdict fields
+
+Tamjid adds these fields and Alif consumes them. Existing verdicts can omit either field. The dashboard handles both present and absent fields.
+
+- `similar_incidents: list[{doc_id, score, fix}]` lists the past incidents used by the judge.
+- `provider: str` identifies the judge provider.
+
+### C4: Alert webhook payload
+
+Fojle owns the emitter and the n8n receiver. Tamjid calls the emitter from the engine when alerts are enabled. Supported event names are `incident.opened`, `agent.paused`, `agent.killed`, `tool.held` and `agent.healed`.
+
+```json
+{
+  "event": "agent.paused",
+  "agent_id": "beta",
+  "severity": "warn",
+  "reason": "Repeated retries",
+  "dollars_saved": 1.23,
+  "dashboard_url": "https://example.invalid/agents/beta",
+  "ts": "2026-12-01T03:00:00Z"
+}
+```
+
+Use `warn` or `critical` for severity. Put the HMAC-SHA256 signature in the `X-CS-Signature` header, as specified by FJ-6. The sender signs the transmitted JSON body with `CS_WEBHOOK_SECRET` and the receiver verifies those raw bytes before processing the event. Agree on the header value encoding in the implementation PR. The emitter runs in the background with a 3-second request timeout and at most one retry. It keeps delivery failures out of the engine tick.
