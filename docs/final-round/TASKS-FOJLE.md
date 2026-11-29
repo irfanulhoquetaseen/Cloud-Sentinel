@@ -45,7 +45,7 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
 - `search_similar` fuses vector rank and keyword rank with **Reciprocal Rank Fusion** (`1/(60+rank)`), returns `score`, `vector_score`, `keyword_score`.
 - **Contextual chunking (Anthropic-style):** before embedding, prepend a short context header to each chunk: `"[agent=beta pattern=infinite_loop outcome=healed] "`. For long post-mortems, split by section (symptoms / root cause / fix / impact): variable, structure-aware chunks with max ~800 chars, each with the header.
 - Optional, only if time: query rewriting (turn raw detector signals into a natural-language query) — coordinate with Tamjid.
-- **Measure** retrieval quality on the 70 labelled incidents (`brain/eval_data/incidents.jsonl`): leave-one-out, does the top-3 contain an incident with the same `pattern`? Report **hit@1, hit@3, MRR** for: vector only, keyword only, hybrid, hybrid + contextual header. Script: `telemetry/memory/eval_retrieval.py`. Write the table to `docs/research/memory-eval.md` with the command.
+- **Measure** retrieval quality on the 70 labelled incidents (`brain/eval_data/incidents.jsonl`): leave-one-out, does the top-3 contain an incident with the same `pattern`? Report **hit@1, hit@3, MRR** for: vector only, keyword only, hybrid, hybrid + contextual header. Script: `telemetry/memory/eval_retrieval.py`. Include the table and reproduction command in your PR for Taseen to publish in `docs/research/memory-eval.md`.
 
 ## FJ-3 Auto-indexing (W2)
 
@@ -84,7 +84,7 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
 - `integrations/warehouse/export.py`: export spans, verdicts, actions and ROI rows to **Parquet** files partitioned by day (`data/warehouse/spans/date=YYYY-MM-DD/*.parquet`). Works from SQLite or Supabase.
 - `integrations/warehouse/reports.py`: **DuckDB** queries over the Parquet files: daily spend per agent, incidents per pattern, mean time to pause, dollars saved per week, top tools by risk. Output a Markdown report + CSV.
 - CLI: `python -m integrations.warehouse report --days 7`. Optional GitHub Actions nightly job.
-- Measure: time to export + query 1M synthetic spans (use the existing simulator); report in `docs/research/warehouse.md`.
+- Measure: time to export + query 1M synthetic spans (use the existing simulator); include the command and results in the PR for Taseen to publish in `docs/research/warehouse.md`.
 
 ## FJ-8 Post-mortem archive in object storage (W3)
 
@@ -93,8 +93,8 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
 
 ## FJ-9 Docs + measurements (W3)
 
-- Update `README.md` data section, `docs/ARCHITECTURE.md` (memory + warehouse + alerts in the diagram), `.env.example`, `telemetry/PROVENANCE.md` (embedding model, synthetic seed data).
-- Write the exact portal answers for the Data Lifecycle tab into `docs/final-round/portal-answers-data.md` (only for merged features): storage targets, formats (Parquet), source types (user uploads), tunneling notes, RAG architecture details (sources, chunking, embedding model + dim, index type, fusion, k), retrieval numbers.
+- Update `telemetry/PROVENANCE.md` with the embedding model and synthetic seed data. Send README edits to Taseen and proposed architecture and environment notes to Alif and Taseen for a contract PR.
+- Give Taseen the exact Data Lifecycle portal answers to record in `docs/final-round/portal-answers-data.md` (only for merged features): storage targets, formats (Parquet), source types (user uploads), tunneling notes, RAG architecture details (sources, chunking, embedding model + dim, index type, fusion, k), retrieval numbers.
 
 ## Fojle's checklist
 - [ ] FJ-1 store + embeddings, tests green (W1)
@@ -106,4 +106,4 @@ Fojle owns the **data layer of the final product**: the incident memory that mak
 - [ ] FJ-7 Parquet + DuckDB report (W3)
 - [ ] FJ-8 Supabase Storage archive (W3)
 - [ ] FJ-9 docs + portal answers (W3)
-- [ ] Log in `docs/TOOLING.md` which AI agent/IDE and which MCP servers you actually used (e.g. Supabase MCP, only if really used)
+- [ ] Send Taseen a note for `docs/TOOLING.md` recording which AI agent/IDE and which MCP servers you actually used (e.g. Supabase MCP, only if really used)

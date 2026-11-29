@@ -2,7 +2,7 @@
 
 Antigravity loads this file automatically (workspace rules folder `.agents/rules/`; older
 versions used `.agent/rules/`). Antigravity also reads the root `AGENTS.md`. **That file
-is the full rulebook. Read it first.** These are the rules that matter most:
+is the full rulebook. Read it first.** For the final round, the named task briefs and [Git workflow](../../docs/final-round/GIT-WORKFLOW.md) govern assignments and approved tools, including the existing React dashboard. These are the rules that matter most:
 
 1. **Never edit outside your owner's folder.** Taseen → `infra/`, `.github/`, `docker-compose.yml`,
    `docs/`, `README.md`, `AGENTS.md`, `.agents/`. Alif → `dashboard/`. Tamjid → `brain/`. If a change is needed

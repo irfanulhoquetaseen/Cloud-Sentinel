@@ -4,7 +4,7 @@ Ensures branches only edit files within their owner's domain.
 
 Rules:
 - taseen/   → anything
-- fojle/    → telemetry/, shared/store.py
+- fojle/    → telemetry/, integrations/, shared/store.py
 - orin/     → eval/
 - alif/     → dashboard/, docs/TOOLING.md
 - tamjid/   → brain/, docs/tasks/tamjid.md, docs/SUMMARY_BN.md, docs/research/, docs/evidence/, scripts/, docs/STATUS_BN.md
@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 PREFIX_RULES = {
-    "fojle/": lambda path: path.startswith("telemetry/") or path == "shared/store.py",
+    "fojle/": lambda path: path.startswith(("telemetry/", "integrations/")) or path == "shared/store.py",
     "orin/": lambda path: path.startswith("eval/"),
     "alif/": lambda path: path.startswith("dashboard/") or path == "docs/TOOLING.md",
     "tamjid/": lambda path: (
@@ -114,6 +114,9 @@ def run_self_tests() -> None:
     assert is_allowed("fojle/db", "telemetry/collector/app.py")
     assert is_allowed("fojle/db", "telemetry/db/schema.sql")
     assert is_allowed("fojle/db", "shared/store.py")
+    assert is_allowed("fojle/fj-6", "integrations/alerts/emitter.py")
+    assert not is_allowed("fojle/fj-6", "integrations-old/alerts.py")
+    assert not is_allowed("tamjid/tm-4", "integrations/alerts/emitter.py")
     assert is_allowed("fojle/db", "docs/tasks/fojle.md")
     assert not is_allowed("fojle/db", "shared/config.py")
     assert not is_allowed("fojle/db", "brain/engine.py")
@@ -228,7 +231,7 @@ def main() -> None:
         for f in disallowed:
             print(f"  ❌ {f}", file=sys.stderr)
         print("\nAllowed folders per AGENTS.md:", file=sys.stderr)
-        print("  - fojle/    → telemetry/, shared/store.py, docs/tasks/*.md", file=sys.stderr)
+        print("  - fojle/    → telemetry/, integrations/, shared/store.py, docs/tasks/*.md", file=sys.stderr)
         print("  - orin/     → eval/, docs/tasks/*.md", file=sys.stderr)
         print("  - alif/     → dashboard/, docs/TOOLING.md, docs/tasks/*.md", file=sys.stderr)
         print("  - tamjid/   → brain/, docs/tasks/tamjid.md, docs/SUMMARY_BN.md, docs/research/, docs/evidence/, scripts/, docs/STATUS_BN.md, docs/tasks/*.md", file=sys.stderr)

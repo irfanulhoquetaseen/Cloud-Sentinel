@@ -28,7 +28,7 @@ Tamjid makes the **brain smarter and more open**: the judge remembers past incid
 ## TM-2 OpenAI-compatible judge provider (W1)
 
 - `JUDGE_PROVIDER=openai_compat` with `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY`, `OPENAI_COMPAT_MODEL` (works for OpenAI, DeepSeek, Groq, OpenRouter). Use `response_format={"type":"json_object"}` where supported; plain JSON parsing otherwise.
-- Same timeout/fallback rules; cost from `shared/pricing.py` (add the model's price, or mark it "estimated").
+- Same timeout/fallback rules; cost from `shared/pricing.py` (ask the contract owners to add the model’s price, or mark it "estimated").
 - Run the eval **only if a team member has a real key** (DeepSeek is cheap). If nobody runs it, the docs say "supported, not benchmarked" and we do **not** claim the model on the portal.
 - `GET /v1/judge/providers` lists configured providers and the active one (C2).
 
@@ -54,16 +54,16 @@ Tamjid makes the **brain smarter and more open**: the judge remembers past incid
 
 ## TM-4 API endpoints + verdict fields + alert hooks (W2)
 
-- Endpoints from contract C2: `/v1/agents/{id}/similar-incidents`, `/v1/incidents/{id}/similar`, `POST /v1/memory/import` (calls Fojle's importer), `/v1/judge/providers`, `/v1/alerts/config` (GET/PUT), `POST /v1/alerts/test`. Update the OpenAPI contract + `docs/CONTRACTS.md`, bump the contract version, add API tests.
+- Endpoints from contract C2: `/v1/agents/{id}/similar-incidents`, `/v1/incidents/{id}/similar`, `POST /v1/memory/import` (calls Fojle's importer), `/v1/judge/providers`, `/v1/alerts/config` (GET/PUT), `POST /v1/alerts/test`. Add API tests. Coordinate the wire details, shared contracts and version with Alif and Taseen in a `contract/*` PR and keep the real and mock APIs in sync.
 - Alert hooks: call Fojle's `integrations.alerts.emitter.emit(event)` on paused / killed / tool held / healed (contract C4). One line per event, behind `CS_ALERTS_ENABLED`.
 - Memory hook: add the one line Fojle gives you for auto-indexing (FJ-3).
 
 ## TM-5 MCP upgrades (W2–W3)
 
-- New tool `find_similar_incidents(agent_id | text, k)` → calls the new API. Tool count becomes **18**: update README, docs, pitch numbers (search the repo for "17 tools").
+- New tool `find_similar_incidents(agent_id | text, k)` → calls the new API. After the tool lands, update its module docs and send Taseen the new tool count and evidence for the release docs.
 - MCP **resources**: `postmortem://{incident_id}` (Markdown) and `memory://recent` (last 20 memory docs).
 - Publish `cloudsentinel-mcp` to **PyPI** (or TestPyPI if the name is taken) so it installs with `pip install`; document install for Claude Desktop, Claude Code, and as a remote HTTP connector.
-- Only if you really do it: use the server from more than one client (e.g. Claude Desktop and Claude Code) and write one paragraph about it in `docs/TOOLING.md`. That is what the portal's "reused across clients" means.
+- Only if you really do it: use the server from more than one client (e.g. Claude Desktop and Claude Code) and give Taseen one paragraph about it for `docs/TOOLING.md`. That is what the portal's "reused across clients" means.
 
 ## Tamjid's checklist
 - [ ] TM-1 Ollama provider + eval row (W1)
@@ -72,4 +72,4 @@ Tamjid makes the **brain smarter and more open**: the judge remembers past incid
 - [ ] TM-4 endpoints + verdict fields + alert/memory hooks (W2)
 - [ ] TM-5 MCP tool #18, resources, PyPI release (W2–W3)
 - [ ] `python -m pytest -q` green; tool count and model names updated everywhere
-- [ ] Log in `docs/TOOLING.md` which agent/IDE and which MCP servers you actually used (e.g. GitHub MCP, only if really used)
+- [ ] Send Taseen a note for `docs/TOOLING.md` recording which agent/IDE and which MCP servers you actually used (e.g. GitHub MCP, only if really used)

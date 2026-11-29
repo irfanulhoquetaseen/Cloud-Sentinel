@@ -69,7 +69,7 @@ Every Friday, verify integration on final-dev and run the full test suite. Use a
 
 ## 5. Contracts between people (agree these first, W1)
 
-Write these into `docs/CONTRACTS.md` (new section "§9 Final round") before coding. Changing a contract needs a message in the group.
+Use [§12 of the shared contracts](../CONTRACTS.md#12-final-round-contracts) for C1–C4. The summaries below describe the plan. Coordinate contract changes with Alif and Taseen in a `contract/*` PR into the fork’s `final-dev`.
 
 ### C1: Incident memory API (Fojle provides, Tamjid + Alif consume)
 Python module `telemetry/memory/` (Fojle):
@@ -105,7 +105,7 @@ def search_similar(query: str, k: int = 3, *, pattern: str | None = None,
 - `POST /v1/memory/import` (multipart CSV/JSONL) → `{"imported": n, "skipped": m, "errors": [...]}`
 - `GET /v1/judge/providers` → configured providers and which is active
 - `GET /v1/alerts/config`, `PUT /v1/alerts/config`, `POST /v1/alerts/test`
-Update `contract-2` OpenAPI and bump the contract version.
+Tamjid and the contract owners coordinate the real API, mock and OpenAPI version when implementing this contract.
 
 ### C3: Verdict additions (Tamjid)
 `Verdict` gains optional `similar_incidents: list[{doc_id, score, fix}]` and `provider: str`. The dashboard shows them if present and ignores them if absent.
@@ -115,9 +115,9 @@ Update `contract-2` OpenAPI and bump the contract version.
 {"event": "incident.opened|agent.paused|agent.killed|tool.held|agent.healed",
  "agent_id": "beta", "severity": "warn|critical", "reason": "...",
  "dollars_saved": 1.23, "dashboard_url": "https://.../agents/beta",
- "ts": "2026-12-01T03:00:00Z", "signature": "hmac-sha256 of body"}
+ "ts": "2026-12-01T03:00:00Z"}
 ```
-Signed with `CS_WEBHOOK_SECRET`. Delivery is fire-and-forget with 1 retry; it must never slow down the tick loop.
+Sign the transmitted JSON body with `CS_WEBHOOK_SECRET` and send the HMAC-SHA256 signature in the `X-CS-Signature` header. Delivery is fire-and-forget with 1 retry; it must never slow down the tick loop.
 
 ## 6. Shared engineering rules
 
@@ -125,17 +125,18 @@ Signed with `CS_WEBHOOK_SECRET`. Delivery is fire-and-forget with 1 retry; it mu
 - **Branches:** `<name>/<feature>` cut from `final-dev` (e.g. `fojle/incident-memory`). Open the PR with **base = `final-dev`**. One feature per PR. Anyone with write access can merge into final-dev after all five required checks pass.
 - **Into the official repo:** between **7 and 14 Dec**, Taseen opens one PR `fork:final-dev → abdullahalyf/Cloud-Sentinel:main`, merged with **"Create a merge commit"** (never squash, never rewrite commit dates). Confirm the window rule with the organizers first.
 - **Daily sync:** `git fetch origin && git rebase origin/final-dev` on your feature branch before pushing.
-- **Folder ownership** (CODEOWNERS + CI folder guard): `brain/` Tamjid · `telemetry/` Fojle · `dashboard/` Alif · `infra/`, `render.yaml`, root docs: Taseen. New folders: `integrations/` (alerts emitter, n8n, warehouse, storage) → Fojle (Taseen updates CODEOWNERS in W1).
+- **Folder ownership** (CODEOWNERS + CI folder guard): `brain/` Tamjid · `telemetry/` Fojle · `dashboard/` Alif · `infra/`, `render.yaml`, root docs: Taseen. New folders: `integrations/` (alerts emitter, n8n, warehouse, storage) → Fojle.
 - **Feature flags:** every new feature is off by default except where noted, so local runs and tests stay identical: `CS_MEMORY_ENABLED`, `CS_ALERTS_ENABLED`, `JUDGE_PROVIDER=ollama|openai_compat`.
 - **Tests:** `python -m pytest -q` and `cd dashboard/web && npx vitest run` must stay green on every PR. No network in tests (fake the HTTP clients).
 - **Secrets:** never in git. `.env` local, Render/Vercel dashboards for deploy. gitleaks runs in CI.
 - **Live demo is sacred:** nobody changes Render/Vercel settings except Taseen. Render runs `JUDGE_PROVIDER=fallback` and `CS_DEMO_BUDGET_USD=100`. Work only in Taseen's fork. Open feature PRs into `irfanulhoquetaseen/Cloud-Sentinel:final-dev`. Contributors with write access may merge there once all five required CI checks pass. Zero teammate approvals are required. Until Taseen explicitly authorizes release, never push, sync or merge into either repository's `main`, use GitHub's Sync fork action, or deploy or promote a build to production on Render or Vercel.
-- **Docs per feature:** update `README.md` (feature table + AI section), `docs/TOOLING.md`, `.env.example`, and a results row with the command that reproduces the number.
+- **Docs per feature:** include the test or measurement command and results in the PR. Ask Taseen to update team-owned release docs and Alif and Taseen to handle shared settings and contracts on a `contract/*` branch.
 - **Log your AI usage honestly** in `docs/TOOLING.md`: which agent/IDE, which MCP servers you actually used, which frontend AI builder you actually used. The portal answers come from this file.
 
 ## 7. Taseen's own checklist (lead / integration / infra)
 
-- [ ] W1: merge this folder into `docs/final-round/`; update CODEOWNERS for `integrations/n8n/`; confirm with organizers whether the final needs a new portal submission or an update of the existing one, and the pitch format/time limit.
+- [x] W1: Publish the final-round plan and assign `integrations/` to Fojle in CODEOWNERS.
+- [ ] W1: Confirm the submission window, portal requirements, and pitch format with the organizers.
 - [ ] W1: enable `pgvector` on the Supabase project (Database → Extensions → `vector`) and give Fojle a Supabase **staging** project or schema (never test on the demo data).
 - [ ] W1: adopt **GitHub Spec-Kit** for F1–F4 (one short spec per feature under `specs/`), so the AI-DLC answer is real.
 - [ ] W2: CI job that runs the RAG ablation on the 70 labelled incidents nightly (`eval/` or `brain/judge_eval.py`), reports accuracy with vs without memory.
