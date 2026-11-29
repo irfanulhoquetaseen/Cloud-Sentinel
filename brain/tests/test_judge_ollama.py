@@ -1,0 +1,169 @@
+"""The opt-in Ollama judge. No network: a fake httpx transport plays the Ollama server."""
+import json
+from dataclasses import replace
+
+import httpx
+import pytest
+
+from brain import judge_eval
+from brain.judge import (DEFAULT_OLLAMA_MODEL, OLLAMA_CONTEXT_TOKENS, OLLAMA_LOAD_TIMEOUT_SECONDS,
+                         SYSTEM_PROMPT, Judge, build_user_message)
+from brain.judge_eval import JudgeNotReady, markdown, run_eval
+from brain.tests.test_judge import ctx
+
+GOOD = {"action": "PAUSE", "confidence": 0.9, "pattern": "semantic_loop", "reason": "stuck retrying",
+        "suggested_fix": "stop retrying order 4471"}
+
+
+def reply(content: str) -> httpx.Response:
+    return httpx.Response(200, json={"message": {"role": "assistant", "content": content},
+                                     "prompt_eval_count": 900, "eval_count": 80})
+
+
+def make_judge(cfg, handler) -> Judge:
+    return Judge(replace(cfg, judge_provider="ollama", judge_timeout_seconds=3.0),
+                 transport=httpx.MockTransport(handler))
+
+
+def test_request_shape(cfg):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return reply(json.dumps(GOOD))
+
+    judge_ctx = ctx()
+    judge = make_judge(cfg, handler)
+    judge.judge(judge_ctx)
+
+    assert len(seen) == 1
+    assert seen[0].method == "POST" and str(seen[0].url) == "http://localhost:11434/api/chat"
+    assert seen[0].extensions["timeout"]["read"] == 3.0      # CS_JUDGE_TIMEOUT_SECONDS
+    body = json.loads(seen[0].content)
+    assert body["model"] == DEFAULT_OLLAMA_MODEL
+    assert body["format"] == "json" and body["stream"] is False
+    assert body["options"] == {"temperature": 0, "num_ctx": OLLAMA_CONTEXT_TOKENS}
+    assert body["messages"] == [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": build_user_message(judge_ctx, judge.cfg)},
+    ]
+
+
+def test_reply_is_parsed_and_costs_nothing(cfg):
+    v = make_judge(cfg, lambda _: reply(json.dumps(GOOD))).judge(ctx())
+    assert (v.source, v.action, v.pattern, v.confidence) == ("ollama", "PAUSE", "semantic_loop", 0.9)
+    assert v.reason == "stuck retrying" and v.suggested_fix == "stop retrying order 4471"
+    assert (v.input_tokens, v.output_tokens, v.cost_usd) == (900, 80, 0.0)
+
+
+def test_timeout_falls_back_after_one_attempt(cfg):
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        raise httpx.ReadTimeout("too slow", request=request)
+
+    v = make_judge(cfg, handler).judge(ctx())
+    assert v.source == "fallback" and v.reason.startswith("[ollama unavailable] ")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("response", [
+    httpx.Response(404, json={"error": "model not found"}),
+    reply("not json"),
+    reply("[1, 2]"),
+    reply("{}"),
+    reply('{"action": "DESTROY"}'),
+    httpx.Response(200, json={}),
+])
+def test_bad_replies_fall_back(cfg, response):
+    v = make_judge(cfg, lambda _: response).judge(ctx())
+    assert v.source == "fallback" and v.reason.startswith("[ollama unavailable] ")
+
+
+def test_fallback_decision_is_unchanged(cfg):
+    def handler(request):
+        raise httpx.ConnectError("Ollama is not running", request=request)
+
+    broken = make_judge(cfg, handler).judge(ctx())
+    plain = Judge(replace(cfg, judge_provider="fallback")).judge(ctx())
+    assert (broken.action, broken.confidence, broken.pattern, broken.patch) == \
+        (plain.action, plain.confidence, plain.pattern, plain.patch)
+
+
+def test_auto_never_calls_ollama(monkeypatch):
+    """With no keys, `auto` is the fallback, even when Ollama settings are present: no HTTP client at all."""
+    from shared.config import load_settings
+
+    monkeypatch.setenv("JUDGE_PROVIDER", "auto")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("OLLAMA_URL", "http://localhost:11434")
+    monkeypatch.setenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+
+    def no_client(**_):
+        raise AssertionError("auto must never open a connection to Ollama")
+
+    monkeypatch.setattr(httpx, "Client", no_client)
+    judge = Judge(load_settings())
+    assert judge.provider == "fallback"
+    assert judge.judge(ctx()).source == "fallback"
+
+
+def test_warm_up_loads_the_model_with_the_judging_options(cfg):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"done": True})
+
+    assert make_judge(cfg, handler).warm_up() == ""
+    body = json.loads(seen[0].content)
+    assert body == {"model": DEFAULT_OLLAMA_MODEL, "messages": [],
+                    "options": {"temperature": 0, "num_ctx": OLLAMA_CONTEXT_TOKENS}}
+    assert seen[0].extensions["timeout"]["read"] == OLLAMA_LOAD_TIMEOUT_SECONDS
+
+
+def test_warm_up_reports_a_missing_model(cfg):
+    problem = make_judge(cfg, lambda _: httpx.Response(404, json={"error": "model not found"})).warm_up()
+    assert "404" in problem
+
+
+def test_warm_up_is_a_no_op_for_other_judges(cfg):
+    assert Judge(replace(cfg, judge_provider="fallback")).warm_up() == ""
+
+
+def fake_ollama(monkeypatch, handler):
+    """Every httpx.Client the judge makes talks to `handler` instead of the network."""
+    real_client = httpx.Client
+    monkeypatch.setattr(httpx, "Client",
+                        lambda **kw: real_client(**{**kw, "transport": httpx.MockTransport(handler)}))
+
+
+def test_eval_stops_when_the_model_cannot_load(cfg, monkeypatch):
+    def handler(request):
+        raise httpx.ConnectError("Ollama is not running", request=request)
+
+    fake_ollama(monkeypatch, handler)
+    with pytest.raises(JudgeNotReady, match="ollama pull some-model:1b"):
+        run_eval(cfg, judge="ollama", model="some-model:1b", only="exact_loop")
+
+
+def test_eval_report_names_the_model_and_who_answered(cfg, monkeypatch):
+    def handler(request):
+        if json.loads(request.content)["messages"] == []:
+            return httpx.Response(200, json={"done": True})        # the model loads ...
+        raise httpx.ReadTimeout("too slow", request=request)       # ... but every answer is late
+
+    fake_ollama(monkeypatch, handler)
+    out = run_eval(cfg, judge="ollama", model="some-model:1b", only="exact_loop")
+    assert out["model"] == "some-model:1b"
+    assert out["sources"] == {"fallback": out["n_incidents"]}
+    assert f"`fallback` {out['n_incidents']}" in markdown(out)
+
+
+def test_model_flag_needs_the_ollama_judge(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["judge_eval", "--judge", "fallback", "--model", "x"])
+    with pytest.raises(SystemExit) as exit_info:
+        judge_eval.main()
+    assert exit_info.value.code == 2

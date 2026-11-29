@@ -367,3 +367,94 @@ the `eval:start` / `eval:end` block at the top of this file with `--write`.
 | Positives / negatives | 31 / 33 | **34 / 36** |
 | Families | 17 | **18** (`mixed_language` is new) |
 | Data | synthetic only | synthetic only |
+
+---
+
+## TM-1 (2026-11-29): local judge with Ollama
+
+`JUDGE_PROVIDER=ollama` runs the judge on a local model. It is opt-in: `auto` never picks it. It
+sends the same system prompt with `format: "json"`, uses the same verdict parser and costs $0. A
+timeout, an error, or a reply without a valid `action` is answered by the fallback judge, and the
+reason starts with `[ollama unavailable]`.
+
+**Result: the two small models we tested are not good enough to control real agents with this
+setup.** Both stop healthy agents. The fallback judge scored higher on accuracy, F1 and precision.
+
+### Results (70 incidents: 34 should be stopped, 36 should not)
+
+These scores are for the whole `ollama` setup, **including the incidents the fallback answered**.
+
+| Judge | Answered by model / fallback | Accuracy | F1 | Precision | Recall | False-positive rate | Latency p50 | Latency p95 |
+|---|---|---|---|---|---|---|---|---|
+| Fallback only | 0 / 70 | **0.914** | **0.903** | **1.000** | 0.824 | **0.000** | 0 ms | 0 ms |
+| `qwen2.5:3b` | 66 / 4 | 0.429 | 0.583 | 0.452 | 0.824 | 0.944 | 333 ms | 762 ms |
+| `llama3.2:3b` | 24 / 46 | 0.686 | 0.718 | 0.636 | 0.824 | 0.444 | 405 ms | 662 ms |
+
+Latency includes the calls whose reply was rejected.
+
+### The models' own answers only
+
+| Model | Answers | Should stop / should not | Accuracy | F1 | Precision | Recall | Healthy incidents stopped |
+|---|---|---|---|---|---|---|---|
+| `qwen2.5:3b` | 66 | 32 / 34 | 0.424 | 0.596 | 0.452 | 0.875 | **34 of 34** |
+| `llama3.2:3b` | 24 | 8 / 16 | 0.250 | 0.400 | 0.273 | 0.750 | **16 of 16** |
+
+- Every valid answer from either model was PAUSE or KILL. The only times such an answer would not
+  have stopped an agent were low-confidence ones (below `BRAIN_KILL_CONFIDENCE=0.6`), all on
+  incidents that should have been stopped.
+- `llama3.2:3b` scores higher in the first table only because the fallback answered 46 of its 70
+  incidents. **0.686 is not the model's own accuracy.**
+- The two rows cover different incidents, so do not compare them with each other directly.
+- Every valid answer from either model had the pattern `other`. The judge only fills in a backup
+  `suggested_fix` from memory for the two loop patterns, so these verdicts do not get it.
+
+### Why replies were rejected
+
+All rejected replies (4 for `qwen2.5:3b`, 46 for `llama3.2:3b`) had no `action` field. The system
+prompt does not ask for a field named `action` and does not list the allowed patterns. Claude also
+gets a strict reply format (`VERDICT_SCHEMA`); the Ollama request only asks for JSON.
+
+We also tried the strict reply format in a temporary experiment that is not in the code. It removed
+the rejected replies, but did not fix the over-stopping. Its scores are not listed here because no
+command in the repo reproduces it.
+
+### Setup
+
+| | |
+|---|---|
+| Machine | Windows 11 Pro (10.0.26200), AMD Ryzen 7 7700, 31.2 GB RAM |
+| GPU | NVIDIA GeForce RTX 4070 SUPER, 12 GB, driver 610.88 |
+| Placement | both models 100% on the GPU |
+| Models (Ollama ID, loaded size) | `qwen2.5:3b` (`357c53fb659c`, 2.4 GB) · `llama3.2:3b` (`a80c4f17acd5`, 3.1 GB) |
+| Ollama | 0.40.16 at the start of the work, 0.40.19 after these runs. It updated at some point, so the exact version of these runs is not known |
+| Request | `temperature` 0, `num_ctx` 8192, `CS_JUDGE_TIMEOUT_SECONDS` 8 |
+| Runs | one call per incident. A second run of each model gave the same scores and answer counts; latency p50 differed by under 10 ms |
+
+**First calls can be slow.** In an earlier 8-incident check, the first load took 22.7 s and the first
+two incidents timed out, so the fallback answered them. After unloading and reloading the model, it
+loaded in 3.7 s and there were no timeouts. We did not confirm the cause. The eval loads the model
+before it starts timing; the running brain does not, so a call made while the model is still loading
+can fall back.
+
+**Settings.** `shared/config.py` has no Ollama settings yet, so the brain always uses
+`http://localhost:11434` and `qwen2.5:3b`. `OLLAMA_URL` and `OLLAMA_MODEL` have no effect until a
+contract change adds them. For the eval, `--model` picks another model.
+
+### Reproducing
+
+```bash
+ollama pull qwen2.5:3b
+ollama pull llama3.2:3b
+python -m brain.judge_eval --judge fallback
+python -m brain.judge_eval --judge ollama --model qwen2.5:3b
+python -m brain.judge_eval --judge ollama --model llama3.2:3b
+```
+
+Do **not** add `--write` to the Ollama runs: it would replace the fallback results block at the top
+of this file. Check the `Answered by:` line in every report.
+
+The models' own answers only (change the model name for the second row):
+
+```bash
+python -c "from brain.judge_eval import run_eval, metrics_from_rows; from shared.config import settings; rows = run_eval(settings, judge='ollama', model='qwen2.5:3b')['rows']; own = [r for r in rows if r['source'] == 'ollama']; print(len(own), metrics_from_rows(own))"
+```
