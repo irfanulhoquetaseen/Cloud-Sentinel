@@ -46,9 +46,10 @@ Tests live **inside the owner's folder**: `brain/tests/`, `telemetry/tests/`, `e
 | Var | Default | Used by | Meaning |
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | "" | brain | Claude judge. Empty → fallback judge |
-| `JUDGE_PROVIDER` | `auto` | brain | `auto` (claude if key, else gemini if key, else fallback) · `claude` · `gemini` · `fallback` |
+| `JUDGE_PROVIDER` | `auto` | brain | `auto` (claude if key, else gemini if key, else fallback) · `claude` · `gemini` · `ollama` · `openai_compat` · `fallback`. `auto` never picks `ollama` or `openai_compat` |
 | `CLAUDE_MODEL` | `claude-haiku-5-5` | brain | judge model |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | "", `gemini-3.8-flash` | brain | optional judge |
+| `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY`, `OPENAI_COMPAT_MODEL` *(final round, TM-2)* | "", "", "" | brain | judge for any OpenAI-compatible service (OpenAI, DeepSeek, Groq, OpenRouter), used only with `JUDGE_PROVIDER=openai_compat`. The base URL is the part before `/chat/completions`. The key is secret: never log it |
 | `SUPABASE_URL`, `SUPABASE_KEY` | "" | store | both set → Supabase, else SQLite |
 | `LOCAL_DB_PATH` | `data/cloudsentinel.db` | store | SQLite file |
 | `CS_API_URL` | `http://localhost:8000` | dashboard, sdk, mcp | where the C2 API is |
