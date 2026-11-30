@@ -31,4 +31,4 @@ Each feature PR stays within its owner’s paths. Put proposed shared settings o
 
 When Taseen asks for a status update, Orin uses [OR-1](TASKS-ORIN.md) to report open and merged feature PRs and their five CI results. Taseen uses the report to decide what needs follow-up before release.
 
-When the team is ready and the submission window is confirmed, Taseen can open a single PR from the fork's `final-dev` to `abdullahalyf/Cloud-Sentinel:main` and use a normal merge commit. Publishing to the official repo and releasing the live demo are separate decisions.
+**CloudCamp confirmed on 30 Nov 2026:** feature work and pushes to the fork's branches may start now. When the team is ready, between 7 and 14 Dec, Taseen can open a single PR from the fork's `final-dev` to `abdullahalyf/Cloud-Sentinel:main` and use a normal merge commit. Publishing to the official repo and releasing the live demo are separate decisions.
