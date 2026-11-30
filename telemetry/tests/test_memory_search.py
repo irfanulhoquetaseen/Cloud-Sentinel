@@ -1,6 +1,7 @@
 from contextlib import closing
 from dataclasses import replace
 from types import SimpleNamespace
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import numpy as np
@@ -8,7 +9,7 @@ import pytest
 
 from shared.store import LocalStore
 from telemetry import memory
-from telemetry.memory import MemoryDoc, SqliteMemoryStore, SupabaseMemoryStore
+from telemetry.memory import MemoryDoc, MemoryUnavailable, SqliteMemoryStore, SupabaseMemoryStore
 from telemetry.memory.embed import Embedder, tokens
 
 
@@ -78,6 +79,7 @@ def test_dimension_mismatch(store, monkeypatch):
 
 
 def test_incident_survives_sqlite_reopen(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_enabled=True))
     path = str(tmp_path / "persistent-memory.db")
     monkeypatch.setattr(Embedder, "configured", classmethod(lambda cls: cls()))
     try:
@@ -108,7 +110,7 @@ def test_same_id_replaces_document_embedding_and_keywords(store, monkeypatch):
 
     store.index_doc(updated)
     assert store.search_similar(updated.text) == [memory.MemoryMatch(updated, 1.0, 1.0, 1.0)]
-    assert store.search_similar(LOOP.text) == [memory.MemoryMatch(updated, 0.0, 0.0, 0.0)]
+    assert store.search_similar(LOOP.text) == []
 
 
 def test_mock_embeddings_rank_vector_and_keyword_matches(store, monkeypatch):
@@ -128,8 +130,8 @@ def test_mock_embeddings_rank_vector_and_keyword_matches(store, monkeypatch):
         store.index_doc(doc)
 
     matches = store.search_similar(query)
-    assert [match.doc for match in matches] == [keyword_match, loop, opposite]
-    for match, scores in zip(matches, [(0.8, 0.6, 1.0), (0.5, 1.0, 0.0), (0.0, -1.0, 0.0)]):
+    assert [match.doc for match in matches] == [keyword_match, loop]
+    for match, scores in zip(matches, [(0.8, 0.6, 1.0), (0.5, 1.0, 0.0)]):
         assert (match.score, match.vector_score, match.keyword_score) == pytest.approx(scores)
     assert store.search_similar(query, k=2) == matches[:2]
     assert store.search_similar(query, k=1, exclude_doc_ids={keyword_match.doc_id}) == [matches[1]]
@@ -138,6 +140,89 @@ def test_mock_embeddings_rank_vector_and_keyword_matches(store, monkeypatch):
 
 def test_nonblank_query_on_empty_memory(store):
     assert store.search_similar(QUERY) == []
+
+
+def test_disabled_public_api_never_opens_storage(monkeypatch):
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_enabled=False))
+
+    def unexpected_store():
+        pytest.fail("Disabled memory accessed storage")
+
+    monkeypatch.setattr(memory, "get_store", unexpected_store)
+    assert memory.index_doc(LOOP) is None
+    assert memory.search_similar(QUERY) == []
+
+
+def test_configured_minimum_score(store, monkeypatch):
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_min_score=0.9))
+    monkeypatch.setattr(Embedder, "vector", lambda self, text: np.array([1, 0], dtype="<f4"))
+    store.index_doc(LOOP)
+    assert store.search_similar("unrelated") == []
+    assert store.search_similar(LOOP.text)[0].score == 1.0
+
+
+def test_sqlite_scoring_releases_store_lock(tmp_path, monkeypatch):
+    backend = LocalStore(str(tmp_path / "lock.db"))
+    original_stack = np.stack
+    try:
+        adapter = SqliteMemoryStore(backend, Embedder())
+        adapter.index_doc(LOOP)
+
+        def acquire_from_another_thread():
+            acquired = backend._lock.acquire(timeout=1)
+            if acquired:
+                backend._lock.release()
+            return acquired
+
+        def stack(vectors):
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                assert executor.submit(acquire_from_another_thread).result(timeout=2)
+            return original_stack(vectors)
+
+        monkeypatch.setattr(np, "stack", stack)
+        assert adapter.search_similar(LOOP.text)[0].doc == LOOP
+    finally:
+        backend._conn.close()
+
+
+def test_adapter_refreshes_after_shared_connection_replacement(tmp_path, monkeypatch):
+    backend = LocalStore(str(tmp_path / "reconnect.db"))
+    replacement = LocalStore(str(tmp_path / "reconnect.db"))
+    monkeypatch.setattr(memory.shared_store, "get_store", lambda: backend)
+    monkeypatch.setattr(Embedder, "configured", classmethod(lambda cls: cls()))
+    try:
+        original = memory.get_store()
+        original.index_doc(LOOP)
+        backend._conn.close()
+        backend._conn = replacement._conn
+        refreshed = memory.get_store()
+        assert refreshed is not original
+        assert refreshed.search_similar(LOOP.text)[0].doc == LOOP
+    finally:
+        memory._adapter.cache_clear()
+        replacement._conn.close()
+
+
+def test_dimension_error_identifies_document(tmp_path, monkeypatch):
+    backend = LocalStore(str(tmp_path / "dimensions.db"))
+    try:
+        adapter = SqliteMemoryStore(backend, Embedder())
+        adapter.index_doc(LOOP)
+        monkeypatch.setattr(Embedder, "vector", lambda self, text: np.ones(12, dtype="<f4"))
+        with pytest.raises(ValueError, match="incident:42.*stored=384.*declared=384.*query=12"):
+            adapter.search_similar(QUERY)
+    finally:
+        backend._conn.close()
+
+
+def test_public_search_uses_configured_limit_and_explicit_override(store, monkeypatch):
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_enabled=True, memory_k=1))
+    monkeypatch.setattr(memory, "get_store", lambda: store)
+    for doc in (COST, LOOP):
+        memory.index_doc(doc)
+    assert len(memory.search_similar(QUERY)) == 1
+    assert len(memory.search_similar(QUERY, k=2)) == 2
+    assert memory.search_similar(QUERY, k=0) == []
 
 
 @pytest.mark.parametrize("provider", ["ollama", "gemini"])
@@ -166,12 +251,15 @@ def test_provider_failure_preserves_incident_memory(store, monkeypatch, provider
     store.index_doc(LOOP)
 
     monkeypatch.setattr(httpx, "post", fail)
-    with pytest.raises(error_type):
+    with pytest.raises(MemoryUnavailable) as inserted:
         store.index_doc(COST)
-    with pytest.raises(error_type):
+    assert isinstance(inserted.value.__cause__, error_type)
+    with pytest.raises(MemoryUnavailable) as updated:
         store.index_doc(replace(LOOP, text="Changed incident", outcome="approved"))
-    with pytest.raises(error_type):
+    assert isinstance(updated.value.__cause__, error_type)
+    with pytest.raises(MemoryUnavailable) as searched:
         store.search_similar(QUERY)
+    assert isinstance(searched.value.__cause__, error_type)
 
     monkeypatch.setattr(httpx, "post", respond)
     matches = store.search_similar(LOOP.text)
@@ -180,6 +268,7 @@ def test_provider_failure_preserves_incident_memory(store, monkeypatch, provider
 
 
 def test_offline_orders_demo(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_enabled=True))
     backend = LocalStore(str(tmp_path / "offline.db"))
     monkeypatch.setattr(memory.shared_store, "get_store", lambda: backend)
     try:

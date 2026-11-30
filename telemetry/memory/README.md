@@ -1,5 +1,10 @@
 # Incident memory
 
+Enable `CS_MEMORY_ENABLED=true` through the shared settings contract before
+using the public API. When disabled, indexing does nothing and search returns
+an empty list without opening a store or contacting an embedding provider.
+Explicit backend instances remain usable for isolated tests and benchmarks.
+
 Call `telemetry.memory.index_doc(doc)` to upsert a C1 document. Call
 `search_similar(query, k=3, pattern=None, exclude_doc_ids=None)` for ranked
 matches. Both functions reuse the application's shared store. Indexing and
@@ -10,7 +15,27 @@ The default embedder hashes words and adjacent word pairs to 384 float32
 dimensions. Search selects the current provider and model and rejects eligible
 rows with a different dimension. For FJ-1, the score is the mean of positive
 cosine similarity and a binary keyword match. SQLite uses FTS5 and Supabase
-uses Postgres full-text search. Equal scores sort by document ID.
+uses Postgres full-text search. Equal scores sort by document ID. Results below
+`settings.memory_min_score` (default 0.15) are omitted. An omitted public search
+limit uses `settings.memory_k` (default 3). An explicit zero returns no results.
+
+SQLite copies eligible rows under the store lock, then releases it before
+stacking and scoring the embedding matrix. An incompatible eligible row rejects
+the search with a `ValueError` naming its ID, stored dimension, declared dimension
+and query dimension. Pattern filters and exclusions are applied before this check.
+The adapter refreshes when the shared store or its connection is replaced. The
+shared store owns connection lifecycle and must supply an open connection.
+
+Provider timeouts, HTTP failures and invalid vectors raise `MemoryUnavailable`.
+The original exception is retained as the cause. Embedding happens before writes,
+so these failures preserve the prior stored document. Ollama reads `ollama_url`;
+both HTTP providers read `embed_timeout_seconds` (default 5 seconds).
+
+The default hash model is now `hash-ngram-v2`. Its tokenization preserves Unicode
+combining marks, including Bangla vowel signs. Existing `hash-ngram-v1` rows stay
+isolated by the model filter. Reindex source documents to use v2, or explicitly
+select v1 to retain the original hash algorithm. SQLite/Postgres keyword tokenization parity remains a separate staging
+verification item. Ranked keywords, stopword filtering and RRF belong to FJ-2.
 
 ## Offline verification
 
