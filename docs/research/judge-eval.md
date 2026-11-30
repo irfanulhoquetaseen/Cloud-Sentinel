@@ -373,14 +373,19 @@ block at the top of this file holds the fallback results; `--write` works only w
 ## TM-1 (2026-11-29): local judge with Ollama
 
 `JUDGE_PROVIDER=ollama` runs the judge on a local model. It is opt-in: `auto` never picks it. It
-sends the same system prompt with `format: "json"`, uses the same verdict parser and costs $0. A
+sends the same system prompt with `VERDICT_SCHEMA` as `format` (first `format: "json"`), uses the same verdict parser and costs $0. A
 timeout, an error, or a reply without a valid `action` is answered by the fallback judge, and the
 reason starts with `[ollama unavailable]`.
 
 **Result: the two small models we tested are not good enough to control real agents with this
 setup.** Both stop healthy agents. The fallback judge scored higher on accuracy, F1 and precision.
 
-### Results (70 incidents: 34 should be stopped, 36 should not)
+### Results, format json (70 incidents: 34 should be stopped, 36 should not)
+
+> **These rows are labelled "format json".** They were measured when the Ollama request sent
+> `format: "json"` (code at commit `c7f5d54` or earlier). The code now sends `VERDICT_SCHEMA` as
+> `format`, so the commands below no longer reproduce them. To reproduce them, check out that
+> commit. New results for the schema format have not been added yet.
 
 These scores are for the whole `ollama` setup, **including the incidents the fallback answered**.
 
@@ -392,7 +397,7 @@ These scores are for the whole `ollama` setup, **including the incidents the fal
 
 Latency includes the calls whose reply was rejected.
 
-### The models' own answers only
+### The models' own answers only, format json
 
 | Model | Answers | Should stop / should not | Accuracy | F1 | Precision | Recall | Healthy incidents stopped |
 |---|---|---|---|---|---|---|---|
@@ -412,7 +417,7 @@ Latency includes the calls whose reply was rejected.
 
 All rejected replies (4 for `qwen2.5:3b`, 46 for `llama3.2:3b`) had no `action` field. The system
 prompt does not ask for a field named `action` and does not list the allowed patterns. Claude also
-gets a strict reply format (`VERDICT_SCHEMA`); the Ollama request only asks for JSON.
+gets a strict reply format (`VERDICT_SCHEMA`); in these runs the Ollama request only asked for JSON.
 
 We also tried the strict reply format in a temporary experiment that is not in the code. It removed
 the rejected replies, but did not fix the over-stopping. Its scores are not listed here because no

@@ -482,7 +482,7 @@ class Judge:
             "model": self.ollama_model,
             "messages": [{"role": "system", "content": self._system_prompt(prompt_variant)},
                          {"role": "user", "content": build_user_message(ctx, self.cfg)}],
-            "format": "json",
+            "format": VERDICT_SCHEMA,   # a JSON schema (needs Ollama 0.5 or newer)
             "stream": False,
             "options": self._ollama_options(),
             "keep_alive": OLLAMA_KEEP_ALIVE,
@@ -490,7 +490,7 @@ class Judge:
         response.raise_for_status()
         body = response.json()
         data = json.loads(body["message"]["content"])
-        # `format: json` only promises JSON, not our fields. Without an action there is no verdict.
+        # Check the reply anyway, we do not rely on the server to enforce the schema. No action, no verdict.
         # Stricter than Claude/Gemini on purpose: a broken reply is answered by the fallback, so
         # the eval never counts it as an Ollama verdict.
         if not isinstance(data, dict) or str(data.get("action", "")).upper() not in JUDGE_ACTIONS:

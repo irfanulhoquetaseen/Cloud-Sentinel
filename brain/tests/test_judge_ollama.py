@@ -9,8 +9,9 @@ import pytest
 
 from brain import judge_eval
 from brain.judge import (DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, OLLAMA_CONTEXT_TOKENS,
-                         OLLAMA_KEEP_ALIVE, OLLAMA_LOAD_TIMEOUT_SECONDS, SYSTEM_PROMPT, Judge, build_user_message)
+                         OLLAMA_KEEP_ALIVE, OLLAMA_LOAD_TIMEOUT_SECONDS, SYSTEM_PROMPT, VERDICT_SCHEMA, Judge, build_user_message)
 from brain.judge_eval import JudgeNotReady, markdown, run_eval
+from shared.contracts import JUDGE_ACTIONS, PATTERNS
 from brain.tests.test_judge import ctx
 
 GOOD = {"action": "PAUSE", "confidence": 0.9, "pattern": "semantic_loop", "reason": "stuck retrying",
@@ -43,7 +44,10 @@ def test_request_shape(cfg):
     assert seen[0].extensions["timeout"]["read"] == 3.0      # CS_JUDGE_TIMEOUT_SECONDS
     body = json.loads(seen[0].content)
     assert body["model"] == DEFAULT_OLLAMA_MODEL
-    assert body["format"] == "json" and body["stream"] is False
+    assert body["format"] == VERDICT_SCHEMA and body["stream"] is False
+    assert "action" in body["format"]["required"] and "pattern" in body["format"]["required"]
+    assert body["format"]["properties"]["action"]["enum"] == list(JUDGE_ACTIONS)
+    assert body["format"]["properties"]["pattern"]["enum"] == list(PATTERNS)
     assert body["options"] == {"temperature": 0, "num_ctx": OLLAMA_CONTEXT_TOKENS}
     assert body["keep_alive"] == OLLAMA_KEEP_ALIVE == "30m"
     assert body["messages"] == [
