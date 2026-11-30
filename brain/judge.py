@@ -11,6 +11,7 @@ import json
 import logging
 import math
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Optional
@@ -67,6 +68,9 @@ OLLAMA_LOAD_TIMEOUT_SECONDS = 120.0   # loading a model from disk is much slower
 # which is where the system prompt and its security rules are. The 70 eval prompts are at most
 # ~1.8k tokens; agent memory (up to 1,500 chars) and history make real ones longer.
 OLLAMA_CONTEXT_TOKENS = 8192
+# How long Ollama keeps the model in memory after a call. Its own default is 5 minutes; after that the
+# next incident waits for a reload (3.7-22.7 s measured) and times out into the fallback.
+OLLAMA_KEEP_ALIVE = "30m"
 
 
 def gemini_http_options(timeout_seconds: float) -> dict:
@@ -481,6 +485,7 @@ class Judge:
             "format": "json",
             "stream": False,
             "options": self._ollama_options(),
+            "keep_alive": OLLAMA_KEEP_ALIVE,
         })
         response.raise_for_status()
         body = response.json()
@@ -513,12 +518,34 @@ class Judge:
             return ""
         try:
             self._client.post("/api/chat", json={"model": self.ollama_model, "messages": [],
-                                                 "options": self._ollama_options()},
+                                                 "options": self._ollama_options(),
+                                                 "keep_alive": OLLAMA_KEEP_ALIVE},
                               timeout=OLLAMA_LOAD_TIMEOUT_SECONDS).raise_for_status()
         except Exception as exc:
             log.warning("could not load Ollama model %s: %s", self.ollama_model, exc)
             return str(exc) or type(exc).__name__
         return ""
+
+    def warm_up_in_background(self) -> Optional[threading.Thread]:
+        """
+        Start loading the Ollama model without waiting for it (brain start-up).
+
+        Loading can take up to OLLAMA_LOAD_TIMEOUT_SECONDS, and the brain must not wait that
+        long before it starts watching agents. A judge call made while the model is still
+        loading can time out, and the fallback answers it. Returns the thread, or None when
+        the judge is not Ollama.
+        """
+        if self.provider != "ollama":
+            return None
+
+        def load() -> None:
+            started = time.time()
+            if not self.warm_up():   # warm_up() already logged why it failed
+                log.info("Ollama model %s loaded in %.1f s", self.ollama_model, time.time() - started)
+
+        thread = threading.Thread(target=load, daemon=True, name="ollama-warm-up")
+        thread.start()
+        return thread
 
     def polish_explanation(self, report: dict) -> str:
         """

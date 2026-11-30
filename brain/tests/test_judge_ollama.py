@@ -1,5 +1,7 @@
 """The opt-in Ollama judge. No network: a fake httpx transport plays the Ollama server."""
 import json
+import threading
+import time
 from dataclasses import replace
 
 import httpx
@@ -7,7 +9,7 @@ import pytest
 
 from brain import judge_eval
 from brain.judge import (DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, OLLAMA_CONTEXT_TOKENS,
-                         OLLAMA_LOAD_TIMEOUT_SECONDS, SYSTEM_PROMPT, Judge, build_user_message)
+                         OLLAMA_KEEP_ALIVE, OLLAMA_LOAD_TIMEOUT_SECONDS, SYSTEM_PROMPT, Judge, build_user_message)
 from brain.judge_eval import JudgeNotReady, markdown, run_eval
 from brain.tests.test_judge import ctx
 
@@ -43,6 +45,7 @@ def test_request_shape(cfg):
     assert body["model"] == DEFAULT_OLLAMA_MODEL
     assert body["format"] == "json" and body["stream"] is False
     assert body["options"] == {"temperature": 0, "num_ctx": OLLAMA_CONTEXT_TOKENS}
+    assert body["keep_alive"] == OLLAMA_KEEP_ALIVE == "30m"
     assert body["messages"] == [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": build_user_message(judge_ctx, judge.cfg)},
@@ -134,7 +137,8 @@ def test_warm_up_loads_the_model_with_the_judging_options(cfg):
     assert make_judge(cfg, handler).warm_up() == ""
     body = json.loads(seen[0].content)
     assert body == {"model": DEFAULT_OLLAMA_MODEL, "messages": [],
-                    "options": {"temperature": 0, "num_ctx": OLLAMA_CONTEXT_TOKENS}}
+                    "options": {"temperature": 0, "num_ctx": OLLAMA_CONTEXT_TOKENS},
+                    "keep_alive": OLLAMA_KEEP_ALIVE}
     assert seen[0].extensions["timeout"]["read"] == OLLAMA_LOAD_TIMEOUT_SECONDS
 
 
@@ -204,3 +208,61 @@ def test_write_still_works_for_the_fallback(monkeypatch, tmp_path):
     judge_eval.main()
     text = out_file.read_text(encoding="utf-8")
     assert "judge `fallback`" in text and "old" not in text and text.endswith("<!-- eval:end -->\nbottom\n")
+
+
+def slow_server():
+    """A fake Ollama that holds every request until `release` is set."""
+    release, started = threading.Event(), threading.Event()
+
+    def handler(request):
+        started.set()
+        assert release.wait(10), "the test never released the slow server"
+        return httpx.Response(200, json={"done": True})
+
+    return handler, release, started
+
+
+def test_background_warm_up_does_not_wait_for_a_slow_server(cfg):
+    handler, release, started = slow_server()
+    judge = make_judge(cfg, handler)
+    begin = time.perf_counter()
+    thread = judge.warm_up_in_background()
+    assert time.perf_counter() - begin < 0.5
+    assert started.wait(5) and thread.is_alive() and thread.daemon
+    release.set()
+    thread.join(5)
+    assert not thread.is_alive()
+
+
+def test_background_warm_up_is_skipped_for_other_judges(cfg):
+    assert Judge(replace(cfg, judge_provider="fallback")).warm_up_in_background() is None
+
+
+def test_brain_start_does_not_wait_for_ollama(cfg, monkeypatch):
+    """`python -m brain` with the Ollama judge: start-up goes on while the model loads."""
+    import brain.__main__ as brain_main
+
+    handler, release, started = slow_server()
+    made = []
+
+    def ollama_judge(settings_):
+        made.append(Judge(replace(cfg, judge_provider="ollama"), transport=httpx.MockTransport(handler)))
+        return made[-1]
+
+    class FakeEngine:
+        def __init__(self, *args, **kwargs):
+            self.policy_manager = None
+
+        def run_forever(self, before_tick=None):
+            self.ran = True   # returns at once, so main() returns
+
+    monkeypatch.setattr(brain_main, "Judge", ollama_judge)
+    monkeypatch.setattr(brain_main, "Engine", FakeEngine)
+    monkeypatch.setattr(brain_main, "get_store", lambda: object())
+    monkeypatch.setattr(brain_main, "build_executor", lambda kind, store, args: object())
+    monkeypatch.setattr("sys.argv", ["brain", "--no-api"])
+    begin = time.perf_counter()
+    brain_main.main()
+    assert time.perf_counter() - begin < 2.0, "start-up waited for the model to load"
+    assert started.wait(5), "the brain never started loading the Ollama model"
+    release.set()

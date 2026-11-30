@@ -94,6 +94,7 @@ def main() -> None:
 
     policy = Policy.load(settings.policy_file, settings.default_budget_usd)
     judge = Judge(settings)
+    judge.warm_up_in_background()   # TM-1: Ollama only; start-up does not wait for the model
 
     # A8: a worker is a shard of the fleet. The shard is what gives the engine its
     # "these agents are mine" rule, so it is built here and handed to the engine.

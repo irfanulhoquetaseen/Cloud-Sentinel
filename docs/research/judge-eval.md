@@ -433,8 +433,16 @@ command in the repo reproduces it.
 **First calls can be slow.** In an earlier 8-incident check, the first load took 22.7 s and the first
 two incidents timed out, so the fallback answered them. After unloading and reloading the model, it
 loaded in 3.7 s and there were no timeouts. We did not confirm the cause. The eval loads the model
-before it starts timing; the running brain does not, so a call made while the model is still loading
-can fall back.
+before it starts timing.
+
+**Keeping the model loaded (added after the runs above).** Ollama unloads a model after 5 idle
+minutes, so the next incident waited for a reload. Every Ollama request now sends
+`keep_alive: 30m`, and `python -m brain` with `JUDGE_PROVIDER=ollama` starts loading the model in
+a background thread, so start-up does not wait. On the machine below, with the model unloaded first,
+the API answered 1.4 s after start, the log showed `Ollama model qwen2.5:3b loaded in 1.6 s`,
+`ollama ps` showed the model kept for 29 more minutes, and the first verdict (beta, source `ollama`)
+took 994 ms. One run only. A call made while the model is still loading can still time out and fall
+back. The tables above were measured before this change and were not re-run.
 
 **Default address (changed after the runs above).** The default was `http://localhost:11434` and is
 now `http://127.0.0.1:11434`, Ollama's own default bind. On Windows `localhost` tries `::1` first.
