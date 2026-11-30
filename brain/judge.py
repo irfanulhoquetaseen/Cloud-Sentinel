@@ -57,8 +57,8 @@ class Verdict:
 GEMINI_API_VERSION = "v1beta"   # the Gemini API version that accepts a system instruction
 
 # TEMPORARY (TM-1). AGENTS.md rule 3 says settings come only from shared.config, but
-# shared/config.py has no Ollama settings yet. Taseen/Alif add `ollama_url` (OLLAMA_URL) and
-# `ollama_model` (OLLAMA_MODEL) in a contract PR; the getattr() calls in Judge pick them up then.
+# shared/config.py has no Ollama settings yet. Fojle's contract PR (CP-1) adds `ollama_url` (OLLAMA_URL)
+# and `ollama_model` (OLLAMA_MODEL); the getattr() calls in Judge pick them up then (TM-1 fix T1-8).
 # Until that lands these defaults are used, and OLLAMA_URL / OLLAMA_MODEL in .env do nothing.
 # 127.0.0.1, not localhost: on Windows localhost tries ::1 first, which costs ~2 s per new connection.
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
