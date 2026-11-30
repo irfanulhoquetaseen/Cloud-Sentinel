@@ -1,7 +1,8 @@
 """
 Judge: decides gray-zone cases the rules flagged as SUSPICIOUS (ARCHITECTURE §5, L6).
 
-Providers (chosen by settings.judge): claude (default when ANTHROPIC_API_KEY is set) · gemini · fallback.
+Providers (chosen by settings.judge): claude (default when ANTHROPIC_API_KEY is set) · gemini · fallback ·
+ollama (a local model; only when JUDGE_PROVIDER=ollama, `auto` never picks it).
 Any error, timeout or missing SDK → deterministic fallback verdict, so the breaker always works offline.
 """
 from __future__ import annotations
@@ -10,6 +11,7 @@ import json
 import logging
 import math
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Optional
@@ -41,7 +43,7 @@ class Verdict:
     confidence: float
     pattern: str
     reason: str
-    source: str          # claude | gemini | fallback
+    source: str          # claude | gemini | ollama | fallback
     suggested_fix: str = ""
     latency_ms: float = 0.0
     # usage of the LLM call (brain-internal, not stored; used by brain/judge_bench.py)
@@ -53,6 +55,15 @@ class Verdict:
 
 
 GEMINI_API_VERSION = "v1beta"   # the Gemini API version that accepts a system instruction
+
+OLLAMA_LOAD_TIMEOUT_SECONDS = 120.0   # loading a model from disk is much slower than one answer
+# How many tokens of prompt the model reads. Ollama silently cuts a longer prompt from the START,
+# which is where the system prompt and its security rules are. The 70 eval prompts are at most
+# ~1.8k tokens; agent memory (up to 1,500 chars) and history make real ones longer.
+OLLAMA_CONTEXT_TOKENS = 8192
+# How long Ollama keeps the model in memory after a call. Its own default is 5 minutes; after that the
+# next incident waits for a reload (3.7-22.7 s measured) and times out into the fallback.
+OLLAMA_KEEP_ALIVE = "30m"
 
 
 def gemini_http_options(timeout_seconds: float) -> dict:
@@ -306,6 +317,13 @@ def fallback_verdict(ctx: JudgeContext, cfg: Settings, note: str = "") -> Verdic
     return Verdict("WARN", 0.5, "other", prefix + ctx.finding.text, "fallback")
 
 
+def _int(value: object) -> int:
+    """A token count from a model server. Anything that is not a finite number counts as 0."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0
+    return int(value)
+
+
 def parse_verdict(data: dict, source: str) -> Verdict:
     action = str(data.get("action", "WARN")).upper()
     action = action if action in JUDGE_ACTIONS else "WARN"
@@ -323,9 +341,11 @@ def parse_verdict(data: dict, source: str) -> Verdict:
 
 
 class Judge:
-    def __init__(self, cfg: Settings, spend=None, clock=None):
+    def __init__(self, cfg: Settings, spend=None, clock=None, transport=None):
+        """`transport` replaces the network of the Ollama client, so tests can fake it."""
         self.cfg = cfg
         self.provider = cfg.judge
+        self.ollama_model = cfg.ollama_model
         self._client = None
         # A12: the hourly spend cap. `spend` is injected so a test can drive it with a
         # fake clock; `clock` is what the cap measures against (the engine's own clock,
@@ -345,10 +365,23 @@ class Judge:
                 # so every Gemini verdict would fail and fall back.
                 self._client = genai.Client(api_key=cfg.gemini_api_key,
                                             http_options=gemini_http_options(cfg.judge_timeout_seconds))
+            elif self.provider == "ollama":
+                import httpx
+
+                # trust_env=False: a system proxy must never see agent data meant for the local model
+                self._client = httpx.Client(base_url=cfg.ollama_url,
+                                            timeout=cfg.judge_timeout_seconds,
+                                            transport=transport, trust_env=False)
         except Exception as exc:
             log.warning("Judge provider %s unavailable (%s) — using fallback", self.provider, exc)
             self.provider = "fallback"
-        log.info("Judge: %s%s", self.provider, f" ({cfg.claude_model})" if self.provider == "claude" else "")
+        model = {"claude": cfg.claude_model, "ollama": self.ollama_model}.get(self.provider, "")
+        log.info("Judge: %s%s", self.provider, f" ({model})" if model else "")
+
+    @property
+    def ollama_url(self) -> str:
+        """The Ollama server this judge calls, or "" when the judge is not Ollama."""
+        return str(self._client.base_url).rstrip("/") if self.provider == "ollama" else ""
 
     def judge(self, ctx: JudgeContext, prompt_variant: Optional[str] = None) -> Verdict:
         """
@@ -368,6 +401,8 @@ class Judge:
                     v = self._claude(ctx, prompt_variant)
                 elif self.provider == "gemini":
                     v = self._gemini(ctx, prompt_variant)
+                elif self.provider == "ollama":
+                    v = self._ollama(ctx, prompt_variant)
                 else:
                     v = fallback_verdict(ctx, self.cfg)
             except Exception as exc:
@@ -434,6 +469,76 @@ class Judge:
         if not isinstance(data, dict):
             raise RuntimeError("judge reply was not a JSON object")
         return parse_verdict(data, "gemini")
+
+    def _ollama(self, ctx: JudgeContext, prompt_variant: Optional[str] = None) -> Verdict:
+        response = self._client.post("/api/chat", json={
+            "model": self.ollama_model,
+            "messages": [{"role": "system", "content": self._system_prompt(prompt_variant)},
+                         {"role": "user", "content": build_user_message(ctx, self.cfg)}],
+            "format": VERDICT_SCHEMA,   # a JSON schema (needs Ollama 0.5 or newer)
+            "stream": False,
+            "options": self._ollama_options(),
+            "keep_alive": OLLAMA_KEEP_ALIVE,
+        })
+        response.raise_for_status()
+        body = response.json()
+        data = json.loads(body["message"]["content"])
+        # Check the reply anyway, we do not rely on the server to enforce the schema. No action, no verdict.
+        # Stricter than Claude/Gemini on purpose: a broken reply is answered by the fallback, so
+        # the eval never counts it as an Ollama verdict.
+        if not isinstance(data, dict) or str(data.get("action", "")).upper() not in JUDGE_ACTIONS:
+            raise RuntimeError("judge reply was not a verdict")
+        v = parse_verdict(data, "ollama")
+        v.input_tokens = _int(body.get("prompt_eval_count"))
+        v.output_tokens = _int(body.get("eval_count"))
+        if v.input_tokens >= OLLAMA_CONTEXT_TOKENS:
+            log.warning("the Ollama prompt filled the whole context (%d tokens): its start may "
+                        "have been cut", v.input_tokens)
+        return v   # cost_usd stays 0: the model runs on our own machine
+
+    @staticmethod
+    def _ollama_options() -> dict:
+        """The same options for loading and judging: a different num_ctx makes Ollama reload the model."""
+        return {"temperature": 0,   # the same incident should get the same answer
+                "num_ctx": OLLAMA_CONTEXT_TOKENS}
+
+    def warm_up(self) -> str:
+        """
+        Load the Ollama model before timing it, so loading is not counted as judge latency.
+        Returns "" when the judge is ready, or what went wrong.
+        """
+        if self.provider != "ollama":
+            return ""
+        try:
+            self._client.post("/api/chat", json={"model": self.ollama_model, "messages": [],
+                                                 "options": self._ollama_options(),
+                                                 "keep_alive": OLLAMA_KEEP_ALIVE},
+                              timeout=OLLAMA_LOAD_TIMEOUT_SECONDS).raise_for_status()
+        except Exception as exc:
+            log.warning("could not load Ollama model %s: %s", self.ollama_model, exc)
+            return str(exc) or type(exc).__name__
+        return ""
+
+    def warm_up_in_background(self) -> Optional[threading.Thread]:
+        """
+        Start loading the Ollama model without waiting for it (brain start-up).
+
+        Loading can take up to OLLAMA_LOAD_TIMEOUT_SECONDS, and the brain must not wait that
+        long before it starts watching agents. A judge call made while the model is still
+        loading can time out, and the fallback answers it. Returns the thread, or None when
+        the judge is not Ollama.
+        """
+        if self.provider != "ollama":
+            return None
+
+        def load() -> None:
+            started = time.time()
+            if not self.warm_up():   # warm_up() already logged why it failed
+                log.info("Ollama model %s loaded in %.1f s", self.ollama_model, time.time() - started)
+
+        thread = threading.Thread(target=load, daemon=True, name="ollama-warm-up")
+        thread.start()
+        return thread
 
     def polish_explanation(self, report: dict) -> str:
         """
