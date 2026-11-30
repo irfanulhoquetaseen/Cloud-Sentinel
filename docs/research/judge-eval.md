@@ -489,7 +489,7 @@ before it starts timing.
 **Keeping the model loaded (added after the runs above).** Ollama unloads a model after 5 idle
 minutes, so the next incident waited for a reload. Every Ollama request now sends
 `keep_alive: 30m`, and `python -m brain` with `JUDGE_PROVIDER=ollama` starts loading the model in
-a background thread, so start-up does not wait. On the machine below, with the model unloaded first,
+a background thread, so start-up does not wait. On the machine above, with the model unloaded first,
 the API answered 1.4 s after start, the log showed `Ollama model qwen2.5:3b loaded in 1.6 s`,
 `ollama ps` showed the model kept for 29 more minutes, and the first verdict (beta, source `ollama`)
 took 994 ms. One run only. A call made while the model is still loading can still time out and fall
