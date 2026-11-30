@@ -11,6 +11,7 @@ exactly as it does without memory. It never crashes the brain.
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import threading
@@ -124,6 +125,41 @@ def find_similar(ctx, cfg, *, exclude_doc_ids: Optional[Iterable[str]] = None,
                     budget_seconds * 1000)
         return []
     return result[0][:k] if result else []
+
+
+def _as_patch(fix: str) -> Optional[dict]:
+    """A stored fix that is a machine-applicable patch ({"memory": ...} or {"tool_policy": ...}), or None."""
+    try:
+        data = json.loads(fix)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(data, dict) and len(data) == 1 and next(iter(data)) in ("memory", "tool_policy"):
+        return data
+    return None
+
+
+def reuse_fix(verdict, matches: list, cfg) -> None:
+    """
+    Heal reuse: when the best match has the verdict's pattern, ended "healed", and scores at least
+    CS_MEMORY_MIN_SCORE, its fix fills what the LLM judge left empty: a stored patch becomes the
+    verdict's patch, a text fix becomes its suggested_fix. The judge's own patch or fix always wins.
+
+    Nothing here applies a patch: the engine still validates it (brain/heal.py), and
+    CS_AUTOHEAL_MIN_CONFIDENCE and the verified heal still decide whether it is applied.
+    """
+    if not matches:
+        return
+    best = max(matches, key=lambda m: float(m.score) if math.isfinite(float(m.score)) else -1.0)
+    doc = best.doc
+    if (not doc.fix or doc.pattern != verdict.pattern or str(doc.outcome or "").lower() != "healed"
+            or not float(best.score) >= float(getattr(cfg, "memory_min_score", 0.15))):
+        return
+    patch = _as_patch(doc.fix)
+    if patch is not None:
+        if verdict.patch is None:
+            verdict.patch, verdict.fix_from_memory = patch, doc.doc_id
+    elif not verdict.suggested_fix:
+        verdict.suggested_fix, verdict.fix_from_memory = str(doc.fix)[:300], doc.doc_id
 
 
 def format_line(match) -> str:

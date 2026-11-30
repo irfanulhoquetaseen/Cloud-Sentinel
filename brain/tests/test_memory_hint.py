@@ -206,3 +206,192 @@ def test_with_the_real_sqlite_memory_store(on):
         found = find_similar(c, on, search=memory.search_similar, exclude_doc_ids={"incident:3"})
     assert [m.doc.doc_id for m in found] == ["incident:1"]   # same pattern, not excluded
     assert format_block(found).startswith("<similar_incidents>\n[score ")
+
+
+# ── C2: the judge reads similar incidents (gray-zone path, LLM judges only) ──
+import json  # noqa: E402
+
+import httpx  # noqa: E402
+
+from brain.judge import Judge, Verdict, fallback_verdict  # noqa: E402
+from brain.memory_hint import reuse_fix  # noqa: E402
+
+LLM_REPLY = {"action": "PAUSE", "confidence": 0.9, "pattern": "semantic_loop", "reason": "stuck retrying",
+             "suggested_fix": ""}
+
+
+def llm_judge(cfg, search=None, reply=LLM_REPLY, status=200):
+    """An Ollama judge on a fake server; returns the judge and the request bodies it sent."""
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        if status != 200:
+            return httpx.Response(status, json={"error": "down"})
+        return httpx.Response(200, json={"message": {"content": json.dumps(reply)}})
+
+    judge = Judge(replace(cfg, judge_provider="ollama"), transport=httpx.MockTransport(handler),
+                  memory_search=search)
+    return judge, seen
+
+
+def found(*matches):
+    calls = []
+
+    def search(query, k, *, pattern=None, exclude_doc_ids=None):
+        calls.append({"k": k, "pattern": pattern, "exclude": exclude_doc_ids})
+        return list(matches)
+
+    return search, calls
+
+
+def never(*_, **__):
+    raise AssertionError("the memory must not be searched here")
+
+
+def test_memory_off_sends_exactly_the_old_prompt_and_message(cfg):
+    c = ctx()
+    judge, seen = llm_judge(replace(cfg, memory_enabled=False), search=never)
+    v = judge.judge(c)
+    assert seen[0]["messages"] == [{"role": "system", "content": SYSTEM_PROMPT},
+                                   {"role": "user", "content": build_user_message(c, judge.cfg)}]
+    assert (v.source, v.provider, v.similar_incidents, v.fix_from_memory) == ("ollama", "ollama", [], "")
+
+
+def test_memory_on_without_matches_sends_the_old_prompt_too(on):
+    c = ctx()
+    search, calls = found()
+    judge, seen = llm_judge(on, search=search)
+    v = judge.judge(c)
+    assert len(calls) == 1
+    assert seen[0]["messages"][0]["content"] == SYSTEM_PROMPT
+    assert seen[0]["messages"][1]["content"] == build_user_message(c, judge.cfg)
+    assert v.similar_incidents == []
+
+
+def test_memory_on_adds_the_block_and_the_memory_prompt(on):
+    c = ctx(rules=["loop_semantic"])
+    c.exclude_doc_ids = {"incident:42"}
+    matches = [match(0.82, doc_id="incident:7"), match(0.4, doc_id="incident:9", fix=None)]
+    search, calls = found(*matches)
+    judge, seen = llm_judge(on, search=search)
+    v = judge.judge(c)
+    assert calls == [{"k": 3, "pattern": "semantic_loop", "exclude": {"incident:42"}}]
+    system, user = seen[0]["messages"][0]["content"], seen[0]["messages"][1]["content"]
+    assert system == with_memory(SYSTEM_PROMPT)
+    assert user == build_user_message(c, judge.cfg) + "\n\n" + format_block(matches)
+    assert v.provider == "ollama" and v.source == "ollama"
+    assert v.similar_incidents == [{"doc_id": "incident:7", "score": 0.82, "fix": "cancel order 4471"},
+                                   {"doc_id": "incident:9", "score": 0.4, "fix": None}]
+    assert c.similar == []   # the caller's context is not changed
+
+
+def test_the_fallback_judge_never_searches_and_is_unchanged(on):
+    c = ctx()
+    judge = Judge(replace(on, judge_provider="fallback"), memory_search=never)
+    v = judge.judge(c)
+    plain = fallback_verdict(c, on)
+    assert (v.action, v.confidence, v.pattern, v.reason, v.suggested_fix, v.patch) == \
+        (plain.action, plain.confidence, plain.pattern, plain.reason, plain.suggested_fix, plain.patch)
+    assert (v.source, v.provider, v.similar_incidents) == ("fallback", "fallback", [])
+
+
+def test_a_failed_llm_call_answers_with_the_plain_fallback(on):
+    c = ctx()
+    search, _ = found(match())
+    judge, _ = llm_judge(on, search=search, status=500)
+    v = judge.judge(c)
+    plain = fallback_verdict(c, on)
+    assert v.source == "fallback" and v.similar_incidents == [] and v.fix_from_memory == ""
+    assert (v.action, v.confidence, v.pattern, v.patch) == (plain.action, plain.confidence, plain.pattern,
+                                                            plain.patch)
+
+
+def test_no_search_when_the_spend_cap_is_reached(on):
+    judge, seen = llm_judge(on, search=never)
+    judge.spend.capped = lambda now=None: True
+    v = judge.judge(ctx())
+    assert v.source == "fallback" and "capped" in v.reason and seen == []
+
+
+# ── heal reuse ──────────────────────────────────────────────────────────────
+PATCH = {"memory": [{"op": "set", "key": "order_4471", "value": "cancelled - skip it and move on"}]}
+
+
+def verdict(pattern="semantic_loop", suggested_fix="", patch=None):
+    return Verdict("PAUSE", 0.9, pattern, "loop", "ollama", suggested_fix, patch=patch)
+
+
+def test_a_healed_text_fix_fills_an_empty_suggested_fix(on):
+    v = verdict()
+    reuse_fix(v, [match(0.3, doc_id="a", fix="other fix"), match(0.8, doc_id="b", fix="cancel order 4471")], on)
+    assert (v.suggested_fix, v.fix_from_memory, v.patch) == ("cancel order 4471", "b", None)
+
+
+def test_a_healed_patch_fills_an_empty_patch(on):
+    v = verdict(suggested_fix="own words")
+    reuse_fix(v, [match(fix=json.dumps(PATCH))], on)
+    assert (v.patch, v.fix_from_memory, v.suggested_fix) == (PATCH, "incident:1", "own words")
+
+
+@pytest.mark.parametrize("change", [
+    {"pattern": "memory_leak"},          # not the verdict's pattern
+    {"outcome": "killed"},               # did not end healed
+    {"score": 0.1},                      # below CS_MEMORY_MIN_SCORE (0.15)
+    {"fix": None},
+    {"fix": ""},
+])
+def test_no_reuse_unless_same_pattern_healed_and_close_enough(on, change):
+    v = verdict()
+    reuse_fix(v, [match(**change)], on)
+    assert (v.suggested_fix, v.patch, v.fix_from_memory) == ("", None, "")
+
+
+def test_the_judges_own_fix_and_patch_win(on):
+    v = verdict(suggested_fix="judge fix", patch={"tool_policy": {"tool": "x", "action": "deny"}})
+    reuse_fix(v, [match(fix="memory fix")], on)
+    reuse_fix(v, [match(fix=json.dumps(PATCH))], on)
+    assert v.suggested_fix == "judge fix" and v.patch == {"tool_policy": {"tool": "x", "action": "deny"}}
+    assert v.fix_from_memory == ""
+
+
+def test_a_json_fix_that_is_not_a_patch_is_text(on):
+    v = verdict()
+    reuse_fix(v, [match(fix='{"note": "restart"}')], on)
+    assert v.patch is None and v.suggested_fix == '{"note": "restart"}'
+
+
+def test_the_judge_reuses_a_healed_fix_end_to_end(on):
+    search, _ = found(match(fix="cancel order 4471"))
+    judge, _ = llm_judge(on, search=search)
+    v = judge.judge(ctx())
+    assert v.suggested_fix == "cancel order 4471" and v.fix_from_memory == "incident:1"
+
+
+def _brain_with_memory(cfg, confidence):
+    """The sim's brain with an LLM judge (fake Ollama) that names no fix, and a memory whose best
+    match is a healed patch for the same pattern."""
+    from brain.tests.conftest import Sim
+    from brain.tests.test_heal import MEMORY
+
+    sim = Sim(replace(cfg, verified_heal=True, autoheal_min_confidence=0.85))
+    search, _ = found(match(0.9, fix=json.dumps(PATCH)))
+    sim.engine.judge, _ = llm_judge(replace(sim.engine.cfg, memory_enabled=True), search=search,
+                                    reply=dict(LLM_REPLY, confidence=confidence))
+    sim.store.write_memory("beta", dict(MEMORY), "agent")
+    sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
+    sim.run(70)
+    return sim, MEMORY
+
+
+def test_a_reused_patch_still_goes_through_the_heal_gates(cfg):
+    """Confident (0.9 >= CS_AUTOHEAL_MIN_CONFIDENCE) and verified: the reused patch is applied."""
+    sim, _ = _brain_with_memory(cfg, confidence=0.9)
+    assert any(a["action"] == "AUTO_HEAL" for a in sim.store.recent_actions(50))
+    assert sim.store.get_memory("beta")["content"]["order_4471"] == "cancelled - skip it and move on"
+
+
+def test_an_unsure_verdict_does_not_apply_the_reused_patch(cfg):
+    sim, memory = _brain_with_memory(cfg, confidence=0.6)
+    assert not any(a["action"] == "AUTO_HEAL" for a in sim.store.recent_actions(50))
+    assert sim.store.get_memory("beta")["content"]["order_4471"] == memory["order_4471"]
