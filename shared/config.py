@@ -222,6 +222,15 @@ class Settings:
     openai_compat_base_url: str = ""   # the URL before /chat/completions
     openai_compat_api_key: str = field(default="", repr=False)   # never shown when Settings is printed
     openai_compat_model: str = ""
+    # Incident memory stays opt-in. Defaults also support existing Settings callers.
+    memory_enabled: bool = False
+    embed_provider: str = "hash"
+    embed_model: str = ""
+    memory_k: int = 3
+    memory_min_score: float = 0.15
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5:3b"
+    embed_timeout_seconds: float = 5.0
 
     @property
     def use_supabase(self) -> bool:
@@ -321,6 +330,14 @@ def load_settings() -> Settings:
         openai_compat_base_url=_str("OPENAI_COMPAT_BASE_URL").rstrip("/"),
         openai_compat_api_key=_str("OPENAI_COMPAT_API_KEY"),
         openai_compat_model=_str("OPENAI_COMPAT_MODEL"),
+        memory_enabled=_bool("CS_MEMORY_ENABLED", False),
+        embed_provider=_str("CS_EMBED_PROVIDER", "hash").lower(),
+        embed_model=_str("CS_EMBED_MODEL"),
+        memory_k=max(0, _int("CS_MEMORY_K", 3)),
+        memory_min_score=min(1.0, max(0.0, _float("CS_MEMORY_MIN_SCORE", 0.15))),
+        ollama_url=_str("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
+        ollama_model=_str("OLLAMA_MODEL", "qwen2.5:3b"),
+        embed_timeout_seconds=max(0.1, _float("CS_EMBED_TIMEOUT_SECONDS", 5.0)),
     )
 
 
