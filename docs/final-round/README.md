@@ -123,7 +123,7 @@ Sign the transmitted JSON body with `CS_WEBHOOK_SECRET` and send the HMAC-SHA256
 
 - **Where we work:** the fork `irfanulhoquetaseen/Cloud-Sentinel`, integration branch **`final-dev`**. Never push to `main` (it runs the live demo).
 - **Branches:** `<name>/<feature>` cut from `final-dev` (e.g. `fojle/incident-memory`). Open the PR with **base = `final-dev`**. One feature per PR. Anyone with write access can merge into final-dev after all five required checks pass.
-- **Into the official repo:** between **7 and 14 Dec**, Taseen opens one PR `fork:final-dev → abdullahalyf/Cloud-Sentinel:main`, merged with **"Create a merge commit"** (never squash, never rewrite commit dates). Confirm the window rule with the organizers first.
+- **Into the official repo:** between **7 and 14 Dec**, Taseen opens one PR `fork:final-dev → abdullahalyf/Cloud-Sentinel:main`, merged with **"Create a merge commit"** (never squash, never rewrite commit dates). **CloudCamp confirmed on 30 Nov 2026:** we may build and push in the fork's branches now; only the merge into the official repo must happen between 7 and 14 Dec.
 - **Daily sync:** `git fetch origin && git rebase origin/final-dev` on your feature branch before pushing.
 - **Folder ownership** (CODEOWNERS + CI folder guard): `brain/` Tamjid · `telemetry/` Fojle · `dashboard/` Alif · `infra/`, `render.yaml`, root docs: Taseen. New folders: `integrations/` (alerts emitter, n8n, warehouse, storage) → Fojle.
 - **Feature flags:** every new feature is off by default except where noted, so local runs and tests stay identical: `CS_MEMORY_ENABLED`, `CS_ALERTS_ENABLED`, `JUDGE_PROVIDER=ollama|openai_compat`.
@@ -136,7 +136,8 @@ Sign the transmitted JSON body with `CS_WEBHOOK_SECRET` and send the HMAC-SHA256
 ## 7. Taseen's own checklist (lead / integration / infra)
 
 - [x] W1: Publish the final-round plan and assign `integrations/` to Fojle in CODEOWNERS.
-- [ ] W1: Confirm the submission window, portal requirements, and pitch format with the organizers.
+- [x] W1: Submission window confirmed by CloudCamp on 30 Nov 2026: build and push in the fork now, merge into the official repo between 7 and 14 Dec.
+- [ ] W1: Confirm the portal requirements and pitch format with the organizers.
 - [ ] W1: enable `pgvector` on the Supabase project (Database → Extensions → `vector`) and give Fojle a Supabase **staging** project or schema (never test on the demo data).
 - [ ] W1: adopt **GitHub Spec-Kit** for F1–F4 (one short spec per feature under `specs/`), so the AI-DLC answer is real.
 - [ ] W2: CI job that runs the RAG ablation on the 70 labelled incidents nightly (`eval/` or `brain/judge_eval.py`), reports accuracy with vs without memory.
