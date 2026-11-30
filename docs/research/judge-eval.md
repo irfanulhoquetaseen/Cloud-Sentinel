@@ -533,3 +533,55 @@ models' own answers only use this (change the model name for the second row):
 ```bash
 python -c "from brain.judge_eval import run_eval, metrics_from_rows; from shared.config import settings; rows = run_eval(settings, judge='ollama', model='qwen2.5:3b')['rows']; own = [r for r in rows if r['source'] == 'ollama']; print(len(own), metrics_from_rows(own))"
 ```
+
+## TM-2 (2026-12-01): OpenAI-compatible judge
+
+**Status: supported, not benchmarked.** Nobody has run the eval with a real key yet, so there are no
+results for any model, and we do not claim one on the portal.
+
+`JUDGE_PROVIDER=openai_compat` sends the judge question to any service with an OpenAI-style
+`/chat/completions` endpoint (OpenAI, DeepSeek, Groq, OpenRouter, a local vLLM). `auto` never picks
+it. It needs all three settings in `.env`; if one is empty, the brain logs one warning at start and
+uses the fallback judge.
+
+| Setting | Example |
+|---|---|
+| `OPENAI_COMPAT_BASE_URL` | the URL before `/chat/completions`, e.g. `https://api.groq.com/openai/v1` |
+| `OPENAI_COMPAT_API_KEY` | your key. Only in `.env`; it is never logged |
+| `OPENAI_COMPAT_MODEL` | the model name the service uses |
+
+How the request works:
+
+- The system prompt is the same as for the other judges, plus one line asking for one JSON object
+  that matches `VERDICT_SCHEMA`, with the schema. Claude and Ollama get the schema through their APIs;
+  here the API cannot carry it, and without it the model does not know the field names. OpenAI's JSON
+  mode also refuses a request whose messages do not contain the word "JSON".
+- `temperature` 0 and JSON mode (`response_format: {"type": "json_object"}`). If the service answers
+  400 because it does not support `response_format`, the same call is sent once more without it, and
+  if that works, JSON mode is not asked for again until the brain restarts. A call can then take up to
+  twice `CS_JUDGE_TIMEOUT_SECONDS`.
+- A reply wrapped in a ```json block is accepted. A reply without a valid `action`, an error
+  (401, 429, 500 ...), a timeout or a cut-off reply is answered by the fallback, with the reason
+  starting `[openai_compat unavailable]`.
+- Cost is the reply's `usage` tokens times the model's price in `shared/pricing.py`. A model with no
+  price there counts as $0: the brain logs a warning, the eval report shows `cost unknown`, and the
+  hourly spend cap (`CS_JUDGE_MAX_USD_PER_HOUR`) cannot limit it.
+
+To measure a model (one call per incident, 70 incidents):
+
+```bash
+python -m brain.judge_eval --judge openai_compat --model <model name>
+```
+
+`--model` replaces `OPENAI_COMPAT_MODEL` for that run. If the settings are missing, the eval stops
+instead of measuring the fallback. Check the `Answered by:` line: on a free plan, rate limits (429)
+make the fallback answer some incidents, and those answers are not the model's.
+
+**Code path checked end to end, no key needed** (2026-12-01): Ollama also serves an OpenAI-compatible
+API, so `OPENAI_COMPAT_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_COMPAT_API_KEY=dummy-local
+OPENAI_COMPAT_MODEL=qwen2.5:3b python -m brain.judge_eval --judge openai_compat` ran all 70 incidents:
+`Answered by: openai_compat 70`, `$ per verdict: cost unknown`. This checks our code, not a cloud
+model, so its scores are not a result (see TM-1 for this model).
+
+Known limits: some reasoning models reject `temperature` 0, and those calls fall back. Prices for
+other services' models are not in `shared/pricing.py` yet (a contract change).

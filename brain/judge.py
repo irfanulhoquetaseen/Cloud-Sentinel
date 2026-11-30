@@ -2,7 +2,8 @@
 Judge: decides gray-zone cases the rules flagged as SUSPICIOUS (ARCHITECTURE §5, L6).
 
 Providers (chosen by settings.judge): claude (default when ANTHROPIC_API_KEY is set) · gemini · fallback ·
-ollama (a local model; only when JUDGE_PROVIDER=ollama, `auto` never picks it).
+ollama (a local model; only when JUDGE_PROVIDER=ollama, `auto` never picks it) ·
+openai_compat (any OpenAI-compatible service; only when JUDGE_PROVIDER=openai_compat, `auto` never picks it).
 Any error, timeout or missing SDK → deterministic fallback verdict, so the breaker always works offline.
 """
 from __future__ import annotations
@@ -15,14 +16,13 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Optional
-from typing import Optional
 
 from brain.detectors import Finding
 from brain.judge_spend import JudgeSpend
 from brain.state import Snapshot
 from shared.config import Settings
 from shared.contracts import JUDGE_ACTIONS, PATTERNS
-from shared.pricing import cost_usd
+from shared.pricing import PRICES_PER_MTOK, cost_usd
 
 log = logging.getLogger("brain.judge")
 
@@ -43,7 +43,7 @@ class Verdict:
     confidence: float
     pattern: str
     reason: str
-    source: str          # claude | gemini | ollama | fallback
+    source: str          # claude | gemini | ollama | openai_compat | fallback
     suggested_fix: str = ""
     latency_ms: float = 0.0
     # usage of the LLM call (brain-internal, not stored; used by brain/judge_bench.py)
@@ -317,6 +317,46 @@ def fallback_verdict(ctx: JudgeContext, cfg: Settings, note: str = "") -> Verdic
     return Verdict("WARN", 0.5, "other", prefix + ctx.finding.text, "fallback")
 
 
+# TM-2: an OpenAI-compatible service gets no reply schema from the API (at most JSON mode, and not every
+# service has that), so the request itself names the reply format: the same VERDICT_SCHEMA that the
+# Claude and Ollama judges send. OpenAI also rejects JSON mode unless a message contains the word "JSON".
+OPENAI_COMPAT_REPLY_FORMAT = ("Reply with one JSON object and nothing else. It must match this JSON schema:\n"
+                              + json.dumps(VERDICT_SCHEMA))
+_FENCE = re.compile(r"^\s*```[A-Za-z]*[ \t]*\n?(.*?)\s*```\s*$", re.DOTALL)
+
+
+def strip_fences(text: str) -> str:
+    """A reply wrapped in a ```json ... ``` block, without the block."""
+    match = _FENCE.match(text)
+    return match.group(1) if match else text.strip()
+
+
+def has_price(model: str) -> bool:
+    """True when shared/pricing.py has a real price for `model` (the same matching as price_for)."""
+    model = (model or "").lower()
+    names = [n for n in PRICES_PER_MTOK if not n.startswith("sim")]   # "sim" is the simulated agents' price
+    return model in names or any(model.startswith(n) for n in names)
+
+
+def _says_response_format(response) -> bool:
+    """A 400 reply that blames response_format (JSON mode), not something else in the request."""
+    text = response.text.lower()
+    return any(word in text for word in ("response_format", "response format", "json_object", "json mode"))
+
+
+def _error_text(response, secret: str) -> str:
+    """A short, one-line error from the service, with the API key removed in case it is echoed back."""
+    try:
+        body = response.json()
+        error = body.get("error", body) if isinstance(body, dict) else body
+        text = str(error.get("message", error) if isinstance(error, dict) else error)
+    except Exception:
+        text = response.text
+    if secret:
+        text = text.replace(secret, "[key]")
+    return " ".join(text.split())[:200]
+
+
 def _int(value: object) -> int:
     """A token count from a model server. Anything that is not a finite number counts as 0."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -346,6 +386,11 @@ class Judge:
         self.cfg = cfg
         self.provider = cfg.judge
         self.ollama_model = cfg.ollama_model
+        self.openai_compat_model = cfg.openai_compat_model
+        # False when the model has no price in shared/pricing.py: its cost is then unknown (TM-2)
+        self.cost_known = True
+        # Set to False once the service said it does not support JSON mode (response_format)
+        self._json_mode = True
         self._client = None
         # A12: the hourly spend cap. `spend` is injected so a test can drive it with a
         # fake clock; `clock` is what the cap measures against (the engine's own clock,
@@ -372,10 +417,28 @@ class Judge:
                 self._client = httpx.Client(base_url=cfg.ollama_url,
                                             timeout=cfg.judge_timeout_seconds,
                                             transport=transport, trust_env=False)
+            elif self.provider == "openai_compat":
+                # Only the setting names go into the message, never their values.
+                missing = [name for name, value in (("OPENAI_COMPAT_BASE_URL", cfg.openai_compat_base_url),
+                                                    ("OPENAI_COMPAT_API_KEY", cfg.openai_compat_api_key),
+                                                    ("OPENAI_COMPAT_MODEL", cfg.openai_compat_model)) if not value]
+                if missing:
+                    raise RuntimeError("not set up: " + ", ".join(missing) + " empty")
+                import httpx
+
+                self._client = httpx.Client(base_url=cfg.openai_compat_base_url,
+                                            timeout=cfg.judge_timeout_seconds, transport=transport,
+                                            headers={"Authorization": f"Bearer {cfg.openai_compat_api_key}"})
+                self.cost_known = has_price(self.openai_compat_model)
+                if not self.cost_known:
+                    log.warning("no price for %s in shared/pricing.py: its cost counts as $0 (unknown), so "
+                                "CS_JUDGE_MAX_USD_PER_HOUR cannot limit it", self.openai_compat_model)
         except Exception as exc:
             log.warning("Judge provider %s unavailable (%s) — using fallback", self.provider, exc)
             self.provider = "fallback"
-        model = {"claude": cfg.claude_model, "ollama": self.ollama_model}.get(self.provider, "")
+            self.cost_known = True
+        model = {"claude": cfg.claude_model, "ollama": self.ollama_model,
+                 "openai_compat": self.openai_compat_model}.get(self.provider, "")
         log.info("Judge: %s%s", self.provider, f" ({model})" if model else "")
 
     @property
@@ -403,6 +466,8 @@ class Judge:
                     v = self._gemini(ctx, prompt_variant)
                 elif self.provider == "ollama":
                     v = self._ollama(ctx, prompt_variant)
+                elif self.provider == "openai_compat":
+                    v = self._openai_compat(ctx, prompt_variant)
                 else:
                     v = fallback_verdict(ctx, self.cfg)
             except Exception as exc:
@@ -495,6 +560,47 @@ class Judge:
             log.warning("the Ollama prompt filled the whole context (%d tokens): its start may "
                         "have been cut", v.input_tokens)
         return v   # cost_usd stays 0: the model runs on our own machine
+
+    def _openai_compat(self, ctx: JudgeContext, prompt_variant: Optional[str] = None) -> Verdict:
+        body = {
+            "model": self.openai_compat_model,
+            "messages": [{"role": "system",
+                          "content": self._system_prompt(prompt_variant) + "\n\n" + OPENAI_COMPAT_REPLY_FORMAT},
+                         {"role": "user", "content": build_user_message(ctx, self.cfg)}],
+            "temperature": 0,
+        }
+        if self._json_mode:
+            response = self._client.post("/chat/completions",
+                                         json={**body, "response_format": {"type": "json_object"}})
+            if response.status_code == 400 and _says_response_format(response):
+                # Not every service or model has JSON mode. Ask once more without it; if that
+                # works, stop asking for it (the reply format is in the prompt anyway).
+                response = self._client.post("/chat/completions", json=body)
+                if response.status_code < 400:
+                    self._json_mode = False
+                    log.warning("%s does not support JSON mode (response_format): asking without it from now on",
+                                self.openai_compat_model)
+        else:
+            response = self._client.post("/chat/completions", json=body)
+        if response.status_code >= 400:
+            raise RuntimeError(f"HTTP {response.status_code}: "
+                               f"{_error_text(response, self.cfg.openai_compat_api_key)}")
+        reply = response.json()
+        choice = reply["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise RuntimeError("judge reply was cut off (length)")
+        data = json.loads(strip_fences(choice["message"]["content"] or ""))
+        # Like the Ollama judge: no valid action, no verdict (the fallback answers instead).
+        if not isinstance(data, dict) or str(data.get("action", "")).upper() not in JUDGE_ACTIONS:
+            raise RuntimeError("judge reply was not a verdict")
+        v = parse_verdict(data, "openai_compat")
+        usage = reply.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
+        v.input_tokens = _int(usage.get("prompt_tokens"))
+        v.output_tokens = _int(usage.get("completion_tokens"))
+        if self.cost_known:   # unknown price: cost stays 0 and the eval says "cost unknown"
+            v.cost_usd = cost_usd(self.openai_compat_model, v.input_tokens, v.output_tokens)
+        return v
 
     @staticmethod
     def _ollama_options() -> dict:

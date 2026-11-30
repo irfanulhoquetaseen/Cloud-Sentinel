@@ -14,6 +14,7 @@ Usage:
     python -m brain.judge_eval --judge fallback            # offline, deterministic
     python -m brain.judge_eval --judge claude --runs 3
     python -m brain.judge_eval --judge fallback --write   # --write is for the fallback only
+    python -m brain.judge_eval --judge openai_compat --model <name>   # OPENAI_COMPAT_* in .env
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ import json
 import logging
 import statistics
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -251,12 +252,15 @@ def run_eval(cfg: Settings, path: Path = DATASET, judge: str = "fallback", runs:
         rows = [r for r in rows if only in r.family]
     judge_cfg = cfg
     if judge != cfg.judge_provider:
-        from dataclasses import replace
-
         judge_cfg = replace(cfg, judge_provider=judge)
+    model_setting = {"ollama": "ollama_model", "openai_compat": "openai_compat_model"}.get(judge_cfg.judge)
+    if model and model_setting:
+        judge_cfg = replace(judge_cfg, **{model_setting: model})
     j = Judge(judge_cfg)
-    if model:
-        j.ollama_model = model
+    if judge_cfg.judge == "openai_compat" and j.provider != "openai_compat":
+        # otherwise the fallback answers every incident and the run measures nothing
+        raise JudgeNotReady("the openai_compat judge is not set up: put OPENAI_COMPAT_BASE_URL, "
+                            "OPENAI_COMPAT_API_KEY and OPENAI_COMPAT_MODEL in .env (or use --model)")
     # Only Ollama needs it: model loading must not count as judge latency. If the model cannot
     # load, stop: otherwise the fallback answers all 70 incidents and the run measures nothing.
     problem = j.warm_up()
@@ -314,7 +318,9 @@ def run_eval(cfg: Settings, path: Path = DATASET, judge: str = "fallback", runs:
     metrics.update({
         "n_incidents": len(out_rows),
         "judge": j.provider,
-        "model": {"claude": judge_cfg.claude_model, "ollama": j.ollama_model}.get(j.provider, j.provider),
+        "model": {"claude": judge_cfg.claude_model, "ollama": j.ollama_model,
+                  "openai_compat": j.openai_compat_model}.get(j.provider, j.provider),
+        "cost_known": j.cost_known,
         # who really answered: a failed LLM call is answered by the fallback
         "sources": {s: sum(r["source"] == s for r in out_rows) for s in sorted({r["source"] for r in out_rows})},
         "latency_p50_ms": p50,
@@ -347,7 +353,8 @@ def markdown(out: dict) -> str:
         f"| Invalid-output rate | {m['invalid_output_rate']:.3f} |",
         f"| Latency p50 | {m['latency_p50_ms']:.0f} ms |",
         f"| Latency p95 | {m['latency_p95_ms']:.0f} ms |",
-        f"| $ per verdict | {m['cost_per_verdict_usd']:.6f} |",
+        (f"| $ per verdict | {m['cost_per_verdict_usd']:.6f} |" if m.get("cost_known", True) else
+         "| $ per verdict | cost unknown (no price for this model in shared/pricing.py) |"),
         "",
         "### Confusion matrix (family → action)",
         "",
@@ -378,15 +385,17 @@ def markdown(out: dict) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="python -m brain.judge_eval")
-    p.add_argument("--judge", default="fallback", help="fallback (default) | auto | claude | gemini | ollama")
-    p.add_argument("--model", default=None, help="Ollama model name (with --judge ollama)")
+    p.add_argument("--judge", default="fallback",
+                   help="fallback (default) | auto | claude | gemini | ollama | openai_compat")
+    p.add_argument("--model", default=None,
+                   help="model name (with --judge ollama or openai_compat; replaces OLLAMA_MODEL / OPENAI_COMPAT_MODEL)")
     p.add_argument("--runs", type=int, default=1, help="calls per incident (use 3+ for Claude)")
     p.add_argument("--dataset", default=str(DATASET), help="path to the incidents file")
     p.add_argument("--family", default=None, help="only run incidents whose family contains this text")
     p.add_argument("--write", action="store_true", help=f"replace the fallback results block in {OUT} (--judge fallback only)")
     args = p.parse_args()
-    if args.model and args.judge != "ollama":
-        p.error("--model only works with --judge ollama")
+    if args.model and args.judge not in ("ollama", "openai_compat"):
+        p.error("--model only works with --judge ollama or --judge openai_compat")
     if args.write and args.judge != "fallback":
         p.error("--write only works with --judge fallback: it replaces the fallback results block")
     logging.basicConfig(level=logging.ERROR)
