@@ -12,7 +12,8 @@ line) and is built from three sources:
 
 Usage:
     python -m brain.judge_eval --judge fallback            # offline, deterministic
-    python -m brain.judge_eval --judge claude --runs 3 --write
+    python -m brain.judge_eval --judge claude --runs 3
+    python -m brain.judge_eval --judge fallback --write   # --write is for the fallback only
 """
 from __future__ import annotations
 
@@ -260,7 +261,7 @@ def run_eval(cfg: Settings, path: Path = DATASET, judge: str = "fallback", runs:
     # load, stop: otherwise the fallback answers all 70 incidents and the run measures nothing.
     problem = j.warm_up()
     if problem:
-        raise JudgeNotReady(f"could not load Ollama model {j.ollama_model!r} at {j._client.base_url} "
+        raise JudgeNotReady(f"could not load Ollama model {j.ollama_model!r} at {j.ollama_url} "
                             f"({problem}). Is Ollama running, and is the model pulled "
                             f"(ollama pull {j.ollama_model})?")
     out_rows: list[dict] = []
@@ -382,10 +383,12 @@ def main() -> None:
     p.add_argument("--runs", type=int, default=1, help="calls per incident (use 3+ for Claude)")
     p.add_argument("--dataset", default=str(DATASET), help="path to the incidents file")
     p.add_argument("--family", default=None, help="only run incidents whose family contains this text")
-    p.add_argument("--write", action="store_true", help=f"replace the results block in {OUT}")
+    p.add_argument("--write", action="store_true", help=f"replace the fallback results block in {OUT} (--judge fallback only)")
     args = p.parse_args()
     if args.model and args.judge != "ollama":
         p.error("--model only works with --judge ollama")
+    if args.write and args.judge != "fallback":
+        p.error("--write only works with --judge fallback: it replaces the fallback results block")
     logging.basicConfig(level=logging.ERROR)
     path = Path(args.dataset)
 

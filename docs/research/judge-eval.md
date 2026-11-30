@@ -18,7 +18,7 @@ are no Claude latency, cost or accuracy numbers here. A1's live half is marked `
    - **hand-written hard cases**: legitimate bursts (varied order ids, a nightly batch job, retries
      that succeed), paraphrase loops that mix English and Bangla transliteration, a slow budget
      leak, and prompt injection inside a customer email.
-2. **The scorer** — `python -m brain.judge_eval --judge fallback|claude --runs N [--write]`:
+2. **The scorer** — `python -m brain.judge_eval --judge fallback|claude --runs N` (plus `--write`, fallback only):
    - intervene **precision**, **recall**, **F1**, accuracy
    - a **confusion matrix** over family × KILL/PAUSE/WARN/IGNORE
    - the **false-positive rate per negative family** (this is what catches a judge that stops
@@ -156,7 +156,7 @@ the "paused in seconds" story. The hard rules never wait for it.
 3. p50 latency under 3 s and max under 10 s. If it's slower, keep `effort: low` and lower `max_tokens` to 400.
 4. Zero `fallback` sources. If any appear, the log line `claude judge failed: …` says why
    (bad model ID, no key, timeout).
-5. Paste the table (`--write` does it), then commit on `alif/judge-eval`.
+5. Paste the table by hand (`--write` is for the fallback only), then commit on `alif/judge-eval`.
 
 ---
 
@@ -232,8 +232,8 @@ skips without a key); only the key is missing.
 ```bash
 # 1. put a real key in .env (never commit it)
 #    ANTHROPIC_API_KEY=sk-ant-...
-# 2. run it
-python -m brain.judge_eval --judge claude --runs 3 --write
+# 2. run it, then paste the table into this file (--write is for the fallback only)
+python -m brain.judge_eval --judge claude --runs 3
 ```
 
 **Acceptance targets for the live run** (from the task): recall ≥ 0.90, precision ≥ 0.90,
@@ -243,7 +243,7 @@ p50 < 3 s, zero invalid outputs.
 ```bash
 python -m brain.judge_eval_build              # rebuild the dataset (deterministic)
 python -m brain.judge_eval --judge fallback   # score the fallback judge
-python -m brain.judge_eval --judge claude --runs 3 --write   # needs a key
+python -m brain.judge_eval --judge claude --runs 3   # needs a key
 python -m pytest brain/tests/test_judge_eval.py -q
 ```
 
@@ -356,8 +356,8 @@ CLAUDE_MODEL=claude-fable-5-1  python -m brain.judge_eval --judge claude --runs 
 python -m brain.judge_eval --judge gemini --runs 3
 ```
 
-Paste each run's numbers into the table above and the slide is done. The same run also fills in
-the `eval:start` / `eval:end` block at the top of this file with `--write`.
+Paste each run's numbers into the table above and the slide is done. The `eval:start` / `eval:end`
+block at the top of this file holds the fallback results; `--write` works only with `--judge fallback`.
 
 ### The dataset grew
 
@@ -436,11 +436,25 @@ loaded in 3.7 s and there were no timeouts. We did not confirm the cause. The ev
 before it starts timing; the running brain does not, so a call made while the model is still loading
 can fall back.
 
+**Default address (changed after the runs above).** The default was `http://localhost:11434` and is
+now `http://127.0.0.1:11434`, Ollama's own default bind. On Windows `localhost` tries `::1` first.
+With nothing listening (an unused port, to act as a stopped Ollama), one connection attempt on the
+machine above took 4.04–4.07 s with `localhost` and 2.03 s with `127.0.0.1` (5 tries each). The
+scores and latency above were not re-measured with the new address.
+
+```bash
+python -c "import time, httpx
+for h in ('localhost', '127.0.0.1'):
+    t = time.perf_counter()
+    try: httpx.post(f'http://{h}:11999/api/chat', timeout=8, trust_env=False)
+    except httpx.HTTPError: print(h, round(time.perf_counter() - t, 2), 's')"
+```
+
 **Settings.** `shared/config.py` has no Ollama settings yet, so the brain always uses
-`http://localhost:11434` and `qwen2.5:3b`. `OLLAMA_URL` and `OLLAMA_MODEL` have no effect until a
+`http://127.0.0.1:11434` and `qwen2.5:3b`. `OLLAMA_URL` and `OLLAMA_MODEL` have no effect until a
 contract change adds them. For the eval, `--model` picks another model.
 
-### Reproducing
+### Reproducing TM-1
 
 ```bash
 ollama pull qwen2.5:3b
@@ -450,7 +464,7 @@ python -m brain.judge_eval --judge ollama --model qwen2.5:3b
 python -m brain.judge_eval --judge ollama --model llama3.2:3b
 ```
 
-Do **not** add `--write` to the Ollama runs: it would replace the fallback results block at the top
+`--write` is refused for Ollama runs, so they cannot replace the fallback results block at the top
 of this file. Check the `Answered by:` line in every report.
 
 The models' own answers only (change the model name for the second row):

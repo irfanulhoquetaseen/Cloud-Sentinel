@@ -59,7 +59,8 @@ GEMINI_API_VERSION = "v1beta"   # the Gemini API version that accepts a system i
 # shared/config.py has no Ollama settings yet. Taseen/Alif add `ollama_url` (OLLAMA_URL) and
 # `ollama_model` (OLLAMA_MODEL) in a contract PR; the getattr() calls in Judge pick them up then.
 # Until that lands these defaults are used, and OLLAMA_URL / OLLAMA_MODEL in .env do nothing.
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
+# 127.0.0.1, not localhost: on Windows localhost tries ::1 first, which costs ~2 s per new connection.
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:3b"
 OLLAMA_LOAD_TIMEOUT_SECONDS = 120.0   # loading a model from disk is much slower than one answer
 # How many tokens of prompt the model reads. Ollama silently cuts a longer prompt from the START,
@@ -319,6 +320,13 @@ def fallback_verdict(ctx: JudgeContext, cfg: Settings, note: str = "") -> Verdic
     return Verdict("WARN", 0.5, "other", prefix + ctx.finding.text, "fallback")
 
 
+def _int(value: object) -> int:
+    """A token count from a model server. Anything that is not a finite number counts as 0."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0
+    return int(value)
+
+
 def parse_verdict(data: dict, source: str) -> Verdict:
     action = str(data.get("action", "WARN")).upper()
     action = action if action in JUDGE_ACTIONS else "WARN"
@@ -372,6 +380,11 @@ class Judge:
             self.provider = "fallback"
         model = {"claude": cfg.claude_model, "ollama": self.ollama_model}.get(self.provider, "")
         log.info("Judge: %s%s", self.provider, f" ({model})" if model else "")
+
+    @property
+    def ollama_url(self) -> str:
+        """The Ollama server this judge calls, or "" when the judge is not Ollama."""
+        return str(self._client.base_url).rstrip("/") if self.provider == "ollama" else ""
 
     def judge(self, ctx: JudgeContext, prompt_variant: Optional[str] = None) -> Verdict:
         """
@@ -478,8 +491,8 @@ class Judge:
         if not isinstance(data, dict) or str(data.get("action", "")).upper() not in JUDGE_ACTIONS:
             raise RuntimeError("judge reply was not a verdict")
         v = parse_verdict(data, "ollama")
-        v.input_tokens = int(body.get("prompt_eval_count") or 0)
-        v.output_tokens = int(body.get("eval_count") or 0)
+        v.input_tokens = _int(body.get("prompt_eval_count"))
+        v.output_tokens = _int(body.get("eval_count"))
         if v.input_tokens >= OLLAMA_CONTEXT_TOKENS:
             log.warning("the Ollama prompt filled the whole context (%d tokens): its start may "
                         "have been cut", v.input_tokens)

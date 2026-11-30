@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from brain import judge_eval
-from brain.judge import (DEFAULT_OLLAMA_MODEL, OLLAMA_CONTEXT_TOKENS, OLLAMA_LOAD_TIMEOUT_SECONDS,
-                         SYSTEM_PROMPT, Judge, build_user_message)
+from brain.judge import (DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, OLLAMA_CONTEXT_TOKENS,
+                         OLLAMA_LOAD_TIMEOUT_SECONDS, SYSTEM_PROMPT, Judge, build_user_message)
 from brain.judge_eval import JudgeNotReady, markdown, run_eval
 from brain.tests.test_judge import ctx
 
@@ -37,7 +37,7 @@ def test_request_shape(cfg):
     judge.judge(judge_ctx)
 
     assert len(seen) == 1
-    assert seen[0].method == "POST" and str(seen[0].url) == "http://localhost:11434/api/chat"
+    assert seen[0].method == "POST" and str(seen[0].url) == "http://127.0.0.1:11434/api/chat"
     assert seen[0].extensions["timeout"]["read"] == 3.0      # CS_JUDGE_TIMEOUT_SECONDS
     body = json.loads(seen[0].content)
     assert body["model"] == DEFAULT_OLLAMA_MODEL
@@ -54,6 +54,20 @@ def test_reply_is_parsed_and_costs_nothing(cfg):
     assert (v.source, v.action, v.pattern, v.confidence) == ("ollama", "PAUSE", "semantic_loop", 0.9)
     assert v.reason == "stuck retrying" and v.suggested_fix == "stop retrying order 4471"
     assert (v.input_tokens, v.output_tokens, v.cost_usd) == (900, 80, 0.0)
+
+
+def test_default_url_is_the_ipv4_address(cfg):
+    assert DEFAULT_OLLAMA_URL == "http://127.0.0.1:11434"
+    assert make_judge(cfg, lambda _: reply(json.dumps(GOOD))).ollama_url == DEFAULT_OLLAMA_URL
+    assert Judge(replace(cfg, judge_provider="fallback")).ollama_url == ""
+
+
+@pytest.mark.parametrize("count", ["abc", "900", None, True, [900], {"n": 900}, float("inf"), float("nan")])
+def test_bad_token_counts_keep_the_verdict(cfg, count):
+    body = {"message": {"content": json.dumps(GOOD)}, "prompt_eval_count": count, "eval_count": count}
+    response = httpx.Response(200, content=json.dumps(body).encode())   # allows inf and nan
+    v = make_judge(cfg, lambda _: response).judge(ctx())
+    assert (v.source, v.action, v.input_tokens, v.output_tokens) == ("ollama", "PAUSE", 0, 0)
 
 
 def test_timeout_falls_back_after_one_attempt(cfg):
@@ -167,3 +181,26 @@ def test_model_flag_needs_the_ollama_judge(monkeypatch):
     with pytest.raises(SystemExit) as exit_info:
         judge_eval.main()
     assert exit_info.value.code == 2
+
+
+@pytest.mark.parametrize("judge", ["ollama", "claude", "gemini", "auto"])
+def test_write_is_refused_unless_the_judge_is_the_fallback(monkeypatch, capsys, judge):
+    def must_not_run(*_, **__):
+        raise AssertionError("the eval must not run when --write is refused")
+
+    monkeypatch.setattr(judge_eval, "run_eval", must_not_run)
+    monkeypatch.setattr("sys.argv", ["judge_eval", "--judge", judge, "--write"])
+    with pytest.raises(SystemExit) as exit_info:
+        judge_eval.main()
+    assert exit_info.value.code == 2
+    assert "--write only works with --judge fallback" in capsys.readouterr().err
+
+
+def test_write_still_works_for_the_fallback(monkeypatch, tmp_path):
+    out_file = tmp_path / "judge-eval.md"
+    out_file.write_text("top\n<!-- eval:start -->\nold\n<!-- eval:end -->\nbottom\n", encoding="utf-8")
+    monkeypatch.setattr(judge_eval, "OUT", out_file)
+    monkeypatch.setattr("sys.argv", ["judge_eval", "--judge", "fallback", "--write"])
+    judge_eval.main()
+    text = out_file.read_text(encoding="utf-8")
+    assert "judge `fallback`" in text and "old" not in text and text.endswith("<!-- eval:end -->\nbottom\n")
