@@ -424,6 +424,9 @@ class Judge:
                                                     ("OPENAI_COMPAT_MODEL", cfg.openai_compat_model)) if not value]
                 if missing:
                     raise RuntimeError("not set up: " + ", ".join(missing) + " empty")
+                if not cfg.openai_compat_base_url.lower().startswith(("http://", "https://")):
+                    # otherwise every call fails later, one error per incident
+                    raise RuntimeError("not set up: OPENAI_COMPAT_BASE_URL must start with https:// (or http://)")
                 import httpx
 
                 self._client = httpx.Client(base_url=cfg.openai_compat_base_url,

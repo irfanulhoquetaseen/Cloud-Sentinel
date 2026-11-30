@@ -182,6 +182,13 @@ def test_missing_settings_warn_once_and_use_the_fallback(cfg, caplog, monkeypatc
     assert KEY not in caplog.text
 
 
+def test_a_base_url_without_https_is_refused_at_start(cfg, caplog):
+    with caplog.at_level(logging.WARNING, logger="brain.judge"):
+        judge = Judge(replace(setup(cfg), openai_compat_base_url="api.groq.com/openai/v1"))
+    assert judge.provider == "fallback"
+    assert "OPENAI_COMPAT_BASE_URL must start with https://" in caplog.text
+
+
 def test_auto_never_picks_it(monkeypatch):
     from shared.config import load_settings
 

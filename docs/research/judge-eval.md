@@ -542,7 +542,8 @@ results for any model, and we do not claim one on the portal.
 `JUDGE_PROVIDER=openai_compat` sends the judge question to any service with an OpenAI-style
 `/chat/completions` endpoint (OpenAI, DeepSeek, Groq, OpenRouter, a local vLLM). `auto` never picks
 it. It needs all three settings in `.env`; if one is empty, the brain logs one warning at start and
-uses the fallback judge.
+uses the fallback judge. The same happens when the base URL does not start with `https://` (or
+`http://`).
 
 | Setting | Example |
 |---|---|
