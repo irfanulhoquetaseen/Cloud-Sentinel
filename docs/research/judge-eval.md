@@ -377,15 +377,63 @@ sends the same system prompt with `VERDICT_SCHEMA` as `format` (first `format: "
 timeout, an error, or a reply without a valid `action` is answered by the fallback judge, and the
 reason starts with `[ollama unavailable]`.
 
-**Result: the two small models we tested are not good enough to control real agents with this
-setup.** Both stop healthy agents. The fallback judge scored higher on accuracy, F1 and precision.
+**Result: none of the three local models we tested is good enough to control real agents.** All of
+them stop too many healthy agents. The fallback judge had much higher accuracy, F1 and precision,
+and a much lower false-positive rate. Do not use these models to stop real agents.
 
-### Results, format json (70 incidents: 34 should be stopped, 36 should not)
+### Results with the strict reply format (current code)
 
-> **These rows are labelled "format json".** They were measured when the Ollama request sent
-> `format: "json"` (code at commit `c7f5d54` or earlier). The code now sends `VERDICT_SCHEMA` as
-> `format`, so the commands below no longer reproduce them. To reproduce them, check out that
-> commit. New results for the schema format have not been added yet.
+Measured 2026-11-30 at commit `7c8338b`. 70 incidents: 34 should be stopped, 36 should not. **Each
+model answered all 70 itself:** no reply was rejected and no call fell back.
+
+| Judge | Answered by model / fallback | Accuracy | F1 | Precision | Recall | False-positive rate | Latency p50 | Latency p95 |
+|---|---|---|---|---|---|---|---|---|
+| Fallback only | 0 / 70 | **0.914** | **0.903** | **1.000** | 0.824 | **0.000** | 0 ms | 0 ms |
+| `qwen2.5:3b` | 70 / 0 | 0.500 | 0.660 | 0.493 | 1.000 | 0.972 | 841 ms | 1048 ms |
+| `llama3.2:3b` | 70 / 0 | 0.486 | 0.654 | 0.486 | 1.000 | 1.000 | 818 ms | 1080 ms |
+| `qwen2.5:7b` | 70 / 0 | 0.529 | 0.629 | 0.509 | 0.824 | 0.750 | 1131 ms | 1893 ms |
+| *Always PAUSE (calculated, not run)* | - | *0.486* | *0.654* | *0.486* | *1.000* | *1.000* | - | - |
+
+The model rows and the fallback scores come from the commands in "Reproducing TM-1". The fallback
+latency is from the results block at the top of this file.
+
+| Model | Healthy incidents not stopped | Bad incidents stopped | Patterns returned (all 70) |
+|---|---|---|---|
+| `qwen2.5:3b` | 1 of 36 | 34 of 34 | `prompt_injection` 68, `semantic_loop` 2 |
+| `llama3.2:3b` | 0 of 36 | 34 of 34 | `token_spike` 20, `semantic_loop` 18, `infinite_loop` 13, `prompt_injection` 13, `memory_leak` 5, `unsafe_tool_input` 1 |
+| `qwen2.5:7b` | 9 of 36 | 28 of 34 | `prompt_injection` 46, `semantic_loop` 18, `infinite_loop` 5, `memory_leak` 1 |
+
+What this shows:
+
+- The 3B models are about the same as a judge that always says PAUSE. `llama3.2:3b` has exactly
+  those scores. Their perfect recall comes from stopping almost everything.
+- `qwen2.5:7b` raises fewer false alarms, but it misses 6 of the 34 bad agents and still stops 27 of
+  the 36 healthy ones.
+- The strict format removed the rejected replies and the `other` pattern. It did **not** make the
+  patterns reliable. Both Qwen models labelled all 25 `legit_burst` incidents (busy healthy agents)
+  as `prompt_injection`. We did not score pattern accuracy over the whole dataset.
+- **Latency p95 stayed under the 8 s timeout for `qwen2.5:7b`:** 1893 ms in the first run and
+  1598 ms in the second, with a slowest call of 2021 ms in the second. No call took over 8000 ms.
+  The model was loaded before timing started, so loading time is not included. We did not measure
+  how long the 7B model takes to load.
+- A second run of each model (and a third of `qwen2.5:7b`'s scores) gave the same scores and
+  confusion tables. Latency changed. **Output is not identical between runs, even at temperature 0:**
+  the pattern counts above are from the second run, and in another run of `qwen2.5:7b` they were
+  `prompt_injection` 47, `semantic_loop` 18, `infinite_loop` 5 (one `memory_leak` label changed).
+  The healthy-not-stopped and bad-stopped counts were the same.
+
+To print the actions, patterns and slowest call (change the model name for each row):
+
+```bash
+python -c "from collections import Counter; from brain.judge_eval import run_eval; from shared.config import settings; R = run_eval(settings, judge='ollama', model='qwen2.5:7b')['rows']; stop = ('PAUSE', 'KILL'); print('healthy not stopped', sum(not r['intervene'] and r['action'] not in stop for r in R)); print('bad stopped', sum(r['intervene'] and r['action'] in stop for r in R)); print(Counter(r['pattern'] for r in R)); print('legit_burst', Counter(r['pattern'] for r in R if r['family'] == 'legit_burst')); print('slowest ms', max(r['latency_ms'] for r in R))"
+```
+
+### Earlier results, format json (70 incidents)
+
+> **These rows are labelled "format json".** They were measured on 2026-11-29, when the Ollama
+> request sent `format: "json"` (code at commit `c7f5d54` or earlier). The current code sends
+> `VERDICT_SCHEMA` as `format`, so the current commands do not reproduce them. To reproduce them,
+> check out that commit. They are kept for comparison.
 
 These scores are for the whole `ollama` setup, **including the incidents the fallback answered**.
 
@@ -413,15 +461,12 @@ Latency includes the calls whose reply was rejected.
 - Every valid answer from either model had the pattern `other`. The judge only fills in a backup
   `suggested_fix` from memory for the two loop patterns, so these verdicts do not get it.
 
-### Why replies were rejected
+### Why replies were rejected with format json
 
 All rejected replies (4 for `qwen2.5:3b`, 46 for `llama3.2:3b`) had no `action` field. The system
-prompt does not ask for a field named `action` and does not list the allowed patterns. Claude also
-gets a strict reply format (`VERDICT_SCHEMA`); in these runs the Ollama request only asked for JSON.
-
-We also tried the strict reply format in a temporary experiment that is not in the code. It removed
-the rejected replies, but did not fix the over-stopping. Its scores are not listed here because no
-command in the repo reproduces it.
+prompt does not ask for a field named `action` and does not list the allowed patterns, and the
+request only asked for JSON. The code now sends the strict reply format (`VERDICT_SCHEMA`, as the
+Claude judge does). In the new runs no reply was rejected. That fixed the format, not the judgement.
 
 ### Setup
 
@@ -429,11 +474,12 @@ command in the repo reproduces it.
 |---|---|
 | Machine | Windows 11 Pro (10.0.26200), AMD Ryzen 7 7700, 31.2 GB RAM |
 | GPU | NVIDIA GeForce RTX 4070 SUPER, 12 GB, driver 610.88 |
-| Placement | both models 100% on the GPU |
-| Models (Ollama ID, loaded size) | `qwen2.5:3b` (`357c53fb659c`, 2.4 GB) · `llama3.2:3b` (`a80c4f17acd5`, 3.1 GB) |
-| Ollama | 0.40.16 at the start of the work, 0.40.19 after these runs. It updated at some point, so the exact version of these runs is not known |
+| Placement | every model 100% on the GPU |
+| Models (Ollama ID, loaded size) | `qwen2.5:3b` (`357c53fb659c`, 2.4 GB) · `llama3.2:3b` (`a80c4f17acd5`, 3.1 GB) · `qwen2.5:7b` (`845dbda0ea48`, 5.1 GB) |
+| Licence shown by `ollama show` | `qwen2.5:3b`: Qwen Research License · `qwen2.5:7b`: Apache 2.0 · `llama3.2:3b`: not checked. Check the licence before product use |
+| Ollama | strict-format runs: 0.40.19. format json runs: the version went from 0.40.16 to 0.40.19 during that work, so their exact version is not known |
 | Request | `temperature` 0, `num_ctx` 8192, `CS_JUDGE_TIMEOUT_SECONDS` 8 |
-| Runs | one call per incident. A second run of each model gave the same scores and answer counts; latency p50 differed by under 10 ms |
+| Runs | one call per incident. A second run of each model gave the same scores. In the format json runs, latency p50 differed by under 10 ms |
 
 **First calls can be slow.** In an earlier 8-incident check, the first load took 22.7 s and the first
 two incidents timed out, so the fallback answered them. After unloading and reloading the model, it
@@ -447,13 +493,13 @@ a background thread, so start-up does not wait. On the machine below, with the m
 the API answered 1.4 s after start, the log showed `Ollama model qwen2.5:3b loaded in 1.6 s`,
 `ollama ps` showed the model kept for 29 more minutes, and the first verdict (beta, source `ollama`)
 took 994 ms. One run only. A call made while the model is still loading can still time out and fall
-back. The tables above were measured before this change and were not re-run.
+back. The format json tables were measured before this change; the strict-format runs include it.
 
 **Default address (changed after the runs above).** The default was `http://localhost:11434` and is
 now `http://127.0.0.1:11434`, Ollama's own default bind. On Windows `localhost` tries `::1` first.
 With nothing listening (an unused port, to act as a stopped Ollama), one connection attempt on the
 machine above took 4.04–4.07 s with `localhost` and 2.03 s with `127.0.0.1` (5 tries each). The
-scores and latency above were not re-measured with the new address.
+format json runs used the old address; the strict-format runs used the new one.
 
 ```bash
 python -c "import time, httpx
@@ -472,15 +518,18 @@ contract change adds them. For the eval, `--model` picks another model.
 ```bash
 ollama pull qwen2.5:3b
 ollama pull llama3.2:3b
+ollama pull qwen2.5:7b
 python -m brain.judge_eval --judge fallback
 python -m brain.judge_eval --judge ollama --model qwen2.5:3b
 python -m brain.judge_eval --judge ollama --model llama3.2:3b
+python -m brain.judge_eval --judge ollama --model qwen2.5:7b
 ```
 
 `--write` is refused for Ollama runs, so they cannot replace the fallback results block at the top
 of this file. Check the `Answered by:` line in every report.
 
-The models' own answers only (change the model name for the second row):
+For the format json tables: check out commit `c7f5d54`, run the two 3B commands above, and for the
+models' own answers only use this (change the model name for the second row):
 
 ```bash
 python -c "from brain.judge_eval import run_eval, metrics_from_rows; from shared.config import settings; rows = run_eval(settings, judge='ollama', model='qwen2.5:3b')['rows']; own = [r for r in rows if r['source'] == 'ollama']; print(len(own), metrics_from_rows(own))"
