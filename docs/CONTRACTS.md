@@ -966,6 +966,42 @@ def search_similar(query: str, k: int = 3, *, pattern: str | None = None,
 - Works with **Supabase (pgvector + Postgres full-text)** and falls back to **SQLite (FTS5 + numpy cosine)** with no setup. Tests must run offline.
 - Embeddings via `CS_EMBED_PROVIDER = gemini | ollama | hash` (`hash` = deterministic offline fallback for tests and the `--fake` demo).
 
+#### C1 configuration and failure handling
+
+Shared settings expose the following environment variables. Provider names are
+case-insensitive. An empty embedding model selects the provider's default model.
+
+| Environment variable | Settings attribute | Default |
+|---|---|---|
+| `CS_MEMORY_ENABLED` | `memory_enabled` | `false` |
+| `CS_EMBED_PROVIDER` | `embed_provider` | `hash` |
+| `CS_EMBED_MODEL` | `embed_model` | empty |
+| `CS_MEMORY_K` | `memory_k` | `3` |
+| `CS_MEMORY_MIN_SCORE` | `memory_min_score` | `0.15` |
+| `OLLAMA_URL` | `ollama_url` | `http://localhost:11434` |
+| `OLLAMA_MODEL` | `ollama_model` | `qwen2.5:3b` |
+| `CS_EMBED_TIMEOUT_SECONDS` | `embed_timeout_seconds` | `5` |
+
+The following behavior is the agreed target for the FJ-1 follow-up implementation.
+Callers enable retrieval only when `memory_enabled` is true. When disabled, public
+`index_doc` does nothing and public `search_similar` returns `[]`. Explicit backend
+instances remain available for isolated tests. Calls without an explicit result
+limit use `memory_k`; a limit of zero returns no results. Negative configured limits
+are clamped to zero. Fused scores are normalized to 0..1 and results below
+`memory_min_score` are omitted. The configured threshold is clamped to 0..1.
+
+Provider transport, HTTP and invalid-response errors are wrapped in
+`telemetry.memory.MemoryUnavailable`, with the original error retained as its cause.
+Failed embeddings must leave existing documents intact. Callers may catch this
+exception and continue without retrieved context. Dimension incompatibility remains
+a `ValueError` identifying affected documents and dimensions.
+
+Ollama embeddings and the local judge share `ollama_url`; `ollama_model` selects
+the judge model and `embed_model` selects the embedding model. Configure the embedding
+timeout below the judge timeout. Defaults are 5 and 8 seconds respectively. The
+embedding timeout has a 0.1-second lower bound. These configuration changes supply
+the settings; the telemetry follow-up implements the behavior above.
+
 ### C2: Final-round REST API
 
 Tamjid implements the endpoints in the brain. Alif consumes them through the dashboard API client and can use typed mocks while implementation is pending. Fojle supplies the incident store, importer and alert emitter.

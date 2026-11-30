@@ -217,6 +217,15 @@ class Settings:
     # With CS_DEMO_BUDGET_USD=100 every policy budget below $100 is raised to $100.
     # An explicit SET_BUDGET command still wins.
     demo_budget_usd: float = 0.0
+    # Incident memory stays opt-in. Defaults also support existing Settings callers.
+    memory_enabled: bool = False
+    embed_provider: str = "hash"
+    embed_model: str = ""
+    memory_k: int = 3
+    memory_min_score: float = 0.15
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:3b"
+    embed_timeout_seconds: float = 5.0
 
     @property
     def use_supabase(self) -> bool:
@@ -313,6 +322,14 @@ def load_settings() -> Settings:
         cors_origins=_csv("CS_CORS_ORIGINS"),
         judge_timeout_seconds=max(1.0, _float("CS_JUDGE_TIMEOUT_SECONDS", 8.0)),
         demo_budget_usd=max(0.0, _float("CS_DEMO_BUDGET_USD", 0.0)),
+        memory_enabled=_bool("CS_MEMORY_ENABLED", False),
+        embed_provider=_str("CS_EMBED_PROVIDER", "hash").lower(),
+        embed_model=_str("CS_EMBED_MODEL"),
+        memory_k=max(0, _int("CS_MEMORY_K", 3)),
+        memory_min_score=min(1.0, max(0.0, _float("CS_MEMORY_MIN_SCORE", 0.15))),
+        ollama_url=_str("OLLAMA_URL", "http://localhost:11434").rstrip("/"),
+        ollama_model=_str("OLLAMA_MODEL", "qwen2.5:3b"),
+        embed_timeout_seconds=max(0.1, _float("CS_EMBED_TIMEOUT_SECONDS", 5.0)),
     )
 
 
