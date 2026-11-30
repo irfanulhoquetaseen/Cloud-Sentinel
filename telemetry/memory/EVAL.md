@@ -31,3 +31,24 @@ python -m pytest -q telemetry/tests/test_memory_search.py telemetry/tests/test_m
 
 Follow-up work includes ranked keyword retrieval, stopword filtering, RRF,
 contextual chunks, labelled retrieval evaluation and staging SQL/index verification.
+
+## FJ-2 retrieval evaluation
+
+Run `python -m telemetry.memory.eval_retrieval` from the repository root.
+On December 1, 2026, the local Windows Python 3.12 run used 70 incidents and
+the deterministic `hash-ngram-v2` embedder. Each query excludes the held-out
+incident, with results deduplicated by incident. Queries use observed findings,
+prompts and tool names/statuses. Family labels are used for scoring and included
+in indexed context headers for the contextual variant. MRR is computed over
+retrieved candidate incidents, while hit@3 checks the first three.
+
+| Method | hit@1 | hit@3 | MRR |
+|---|---:|---:|---:|
+| vector | 0.5000 | 0.6857 | 0.6132 |
+| keyword | 0.5286 | 0.7857 | 0.6557 |
+| hybrid | 0.5000 | 0.7571 | 0.6349 |
+| hybrid+context | 0.4857 | 0.7429 | 0.6250 |
+
+These results measure the local SQLite implementation and this dataset. The
+hybrid variants did not improve over keyword-only on these metrics. Supabase
+staging validation of migration 0005 and retrieval remains pending.

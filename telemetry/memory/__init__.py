@@ -6,6 +6,7 @@ import numpy as np
 from shared import store as shared_store
 from shared.config import settings
 from .embed import Embedder, MemoryUnavailable, tokens
+from .ranking import keyword_terms, rank_scores
 
 
 @dataclass
@@ -30,9 +31,9 @@ class MemoryMatch:
     keyword_score: float
 
 
-def _match(row: dict, vector: float, keyword: float) -> MemoryMatch:
+def _match(row: dict, vector: float, keyword: float, score: float) -> MemoryMatch:
     doc = MemoryDoc(**{name: row[name] for name in MemoryDoc.__dataclass_fields__})
-    return MemoryMatch(doc, (max(0., vector) + keyword) / 2, vector, keyword)
+    return MemoryMatch(doc, score, vector, keyword)
 
 
 class SqliteMemoryStore:
@@ -61,17 +62,20 @@ class SqliteMemoryStore:
             self.db.execute("INSERT INTO memory_fts(doc_id,text) VALUES (?,?)", (doc.doc_id, doc.text))
 
     def search_similar(self, query: str, k: int = 3, *, pattern: str | None = None,
-                       exclude_doc_ids: set[str] | None = None) -> list[MemoryMatch]:
+                       exclude_doc_ids: set[str] | None = None,
+                       mode: str = "hybrid") -> list[MemoryMatch]:
         """Rank a snapshot of compatible documents without holding the write lock."""
-        terms = tokens(query)
+        terms = keyword_terms(query)
         if k <= 0 or not terms:
             return []
         vector = self.embedder.vector(query)
         expression = " OR ".join(f'"{word}"' for word in set(terms))
         with self.lock:
-            rows = self.db.execute("""SELECT *, doc_id IN
-                (SELECT doc_id FROM memory_fts WHERE memory_fts MATCH ?) AS keyword_hit
-                FROM memory_docs
+            rows = self.db.execute("""WITH hits AS MATERIALIZED (
+                SELECT doc_id, -bm25(memory_fts) AS keyword_rank
+                FROM memory_fts WHERE memory_fts MATCH ?)
+                SELECT d.*, coalesce(h.keyword_rank, 0.0) AS keyword_rank
+                FROM memory_docs d LEFT JOIN hits h ON d.doc_id=h.doc_id
                 WHERE embed_provider=? AND embed_model=? AND (? IS NULL OR pattern=?)""",
                 (expression, self.embedder.provider, self.embedder.model, pattern, pattern)).fetchall()
         rows = [row for row in rows if row["doc_id"] not in (exclude_doc_ids or ())]
@@ -87,12 +91,10 @@ class SqliteMemoryStore:
             vectors.append(stored)
         similarities = np.clip(np.stack(vectors) @ vector, -1., 1.)
         minimum = getattr(settings, "memory_min_score", 0.15)
-        keywords = np.array([row["keyword_hit"] for row in rows], dtype=float)
-        scores = (np.maximum(similarities, 0.) + keywords) / 2
-        eligible = np.flatnonzero(scores >= minimum)
-        ranked = sorted(eligible, key=lambda index: (-scores[index], rows[index]["doc_id"]))[:k]
-        return [_match(rows[index], float(similarities[index]), float(keywords[index]))
-                for index in ranked]
+        ranked = rank_scores([row["doc_id"] for row in rows], similarities.tolist(),
+                             [row["keyword_rank"] for row in rows], mode)
+        return [_match(rows[index], float(similarities[index]), keyword, score)
+                for index, score, keyword in ranked if score >= minimum][:k]
 
 
 class SupabaseMemoryStore:
@@ -110,16 +112,16 @@ class SupabaseMemoryStore:
     def search_similar(self, query: str, k: int = 3, *, pattern: str | None = None,
                        exclude_doc_ids: set[str] | None = None) -> list[MemoryMatch]:
         """Retrieve compatible ranked documents through the memory RPC."""
-        terms = tokens(query)
+        terms = keyword_terms(query)
         if k <= 0 or not terms:
             return []
         vector = self.embedder.vector(query)
-        rows = self.client.rpc("search_memory_docs", {
+        rows = self.client.rpc("search_memory_docs_hybrid", {
             "q_vec": vector.tolist(), "q_terms": sorted(set(terms)), "q_k": k,
             "q_pattern": pattern, "q_exclude": sorted(exclude_doc_ids or ()),
             "q_provider": self.embedder.provider, "q_model": self.embedder.model,
         }).execute().data
-        matches = [_match(row, row["vector_score"], row["keyword_score"]) for row in rows]
+        matches = [_match(row, row["vector_score"], row["keyword_score"], row["score"]) for row in rows]
         minimum = getattr(settings, "memory_min_score", 0.15)
         return [match for match in matches if match.score >= minimum]
 

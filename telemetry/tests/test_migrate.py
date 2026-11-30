@@ -41,7 +41,7 @@ class FakeDB:
         return _Table(self)
 
 
-KNOWN = ["0001_init", "0002_spans_detail", "0003_realtime", "0004_memory_docs"]
+KNOWN = ["0001_init", "0002_spans_detail", "0003_realtime", "0004_memory_docs", "0005_memory_hybrid"]
 
 
 def test_versions_are_the_sql_file_names_in_order(tmp_path):
@@ -58,7 +58,7 @@ def test_applied_and_pending():
     db = FakeDB([{"version": "0001_init"}])
     done = migrate.applied(db)
     assert done == {"0001_init"}
-    assert migrate.pending(KNOWN, done) == ["0002_spans_detail", "0003_realtime", "0004_memory_docs"]
+    assert migrate.pending(KNOWN, done) == KNOWN[1:]
 
 
 def test_mark_applied_records_once():
