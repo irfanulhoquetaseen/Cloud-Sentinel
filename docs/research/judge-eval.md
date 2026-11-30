@@ -509,9 +509,8 @@ for h in ('localhost', '127.0.0.1'):
     except httpx.HTTPError: print(h, round(time.perf_counter() - t, 2), 's')"
 ```
 
-**Settings.** `shared/config.py` has no Ollama settings yet, so the brain always uses
-`http://127.0.0.1:11434` and `qwen2.5:3b`. `OLLAMA_URL` and `OLLAMA_MODEL` have no effect until a
-contract change adds them. For the eval, `--model` picks another model.
+**Settings.** The brain reads `OLLAMA_URL` (default `http://127.0.0.1:11434`) and `OLLAMA_MODEL`
+(default `qwen2.5:3b`) from `shared/config.py`. For the eval, `--model` overrides `OLLAMA_MODEL`.
 
 ### Reproducing TM-1
 

@@ -8,8 +8,8 @@ import httpx
 import pytest
 
 from brain import judge_eval
-from brain.judge import (DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, OLLAMA_CONTEXT_TOKENS,
-                         OLLAMA_KEEP_ALIVE, OLLAMA_LOAD_TIMEOUT_SECONDS, SYSTEM_PROMPT, VERDICT_SCHEMA, Judge, build_user_message)
+from brain.judge import (OLLAMA_CONTEXT_TOKENS, OLLAMA_KEEP_ALIVE, OLLAMA_LOAD_TIMEOUT_SECONDS,
+                         SYSTEM_PROMPT, VERDICT_SCHEMA, Judge, build_user_message)
 from brain.judge_eval import JudgeNotReady, markdown, run_eval
 from shared.contracts import JUDGE_ACTIONS, PATTERNS
 from brain.tests.test_judge import ctx
@@ -40,10 +40,10 @@ def test_request_shape(cfg):
     judge.judge(judge_ctx)
 
     assert len(seen) == 1
-    assert seen[0].method == "POST" and str(seen[0].url) == "http://127.0.0.1:11434/api/chat"
+    assert seen[0].method == "POST" and str(seen[0].url) == f"{cfg.ollama_url}/api/chat"
     assert seen[0].extensions["timeout"]["read"] == 3.0      # CS_JUDGE_TIMEOUT_SECONDS
     body = json.loads(seen[0].content)
-    assert body["model"] == DEFAULT_OLLAMA_MODEL
+    assert body["model"] == cfg.ollama_model
     assert body["format"] == VERDICT_SCHEMA and body["stream"] is False
     assert "action" in body["format"]["required"] and "pattern" in body["format"]["required"]
     assert body["format"]["properties"]["action"]["enum"] == list(JUDGE_ACTIONS)
@@ -63,10 +63,31 @@ def test_reply_is_parsed_and_costs_nothing(cfg):
     assert (v.input_tokens, v.output_tokens, v.cost_usd) == (900, 80, 0.0)
 
 
-def test_default_url_is_the_ipv4_address(cfg):
-    assert DEFAULT_OLLAMA_URL == "http://127.0.0.1:11434"
-    assert make_judge(cfg, lambda _: reply(json.dumps(GOOD))).ollama_url == DEFAULT_OLLAMA_URL
+def test_default_url_is_the_ipv4_address(monkeypatch):
+    from shared.config import load_settings
+
+    monkeypatch.delenv("OLLAMA_URL", raising=False)
+    cfg = load_settings()
+    assert make_judge(cfg, lambda _: reply(json.dumps(GOOD))).ollama_url == "http://127.0.0.1:11434"
     assert Judge(replace(cfg, judge_provider="fallback")).ollama_url == ""
+
+
+def test_ollama_settings_come_from_the_environment(monkeypatch):
+    """T1-8: OLLAMA_URL and OLLAMA_MODEL change the server and the model the judge uses."""
+    from shared.config import load_settings
+
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama.test:1234/")
+    monkeypatch.setenv("OLLAMA_MODEL", "some-other-model:7b")
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return reply(json.dumps(GOOD))
+
+    judge = make_judge(load_settings(), handler)
+    assert judge.judge(ctx()).source == "ollama"
+    assert str(seen[0].url) == "http://ollama.test:1234/api/chat"
+    assert json.loads(seen[0].content)["model"] == judge.ollama_model == "some-other-model:7b"
 
 
 @pytest.mark.parametrize("count", ["abc", "900", None, True, [900], {"n": 900}, float("inf"), float("nan")])
@@ -120,7 +141,7 @@ def test_auto_never_calls_ollama(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("OLLAMA_URL", "http://localhost:11434")
-    monkeypatch.setenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+    monkeypatch.setenv("OLLAMA_MODEL", "qwen2.5:3b")
 
     def no_client(**_):
         raise AssertionError("auto must never open a connection to Ollama")
@@ -140,7 +161,7 @@ def test_warm_up_loads_the_model_with_the_judging_options(cfg):
 
     assert make_judge(cfg, handler).warm_up() == ""
     body = json.loads(seen[0].content)
-    assert body == {"model": DEFAULT_OLLAMA_MODEL, "messages": [],
+    assert body == {"model": cfg.ollama_model, "messages": [],
                     "options": {"temperature": 0, "num_ctx": OLLAMA_CONTEXT_TOKENS},
                     "keep_alive": OLLAMA_KEEP_ALIVE}
     assert seen[0].extensions["timeout"]["read"] == OLLAMA_LOAD_TIMEOUT_SECONDS

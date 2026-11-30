@@ -56,13 +56,6 @@ class Verdict:
 
 GEMINI_API_VERSION = "v1beta"   # the Gemini API version that accepts a system instruction
 
-# TEMPORARY (TM-1). AGENTS.md rule 3 says settings come only from shared.config, but
-# shared/config.py has no Ollama settings yet. Fojle's contract PR (CP-1) adds `ollama_url` (OLLAMA_URL)
-# and `ollama_model` (OLLAMA_MODEL); the getattr() calls in Judge pick them up then (TM-1 fix T1-8).
-# Until that lands these defaults are used, and OLLAMA_URL / OLLAMA_MODEL in .env do nothing.
-# 127.0.0.1, not localhost: on Windows localhost tries ::1 first, which costs ~2 s per new connection.
-DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
-DEFAULT_OLLAMA_MODEL = "qwen2.5:3b"
 OLLAMA_LOAD_TIMEOUT_SECONDS = 120.0   # loading a model from disk is much slower than one answer
 # How many tokens of prompt the model reads. Ollama silently cuts a longer prompt from the START,
 # which is where the system prompt and its security rules are. The 70 eval prompts are at most
@@ -352,7 +345,7 @@ class Judge:
         """`transport` replaces the network of the Ollama client, so tests can fake it."""
         self.cfg = cfg
         self.provider = cfg.judge
-        self.ollama_model = getattr(cfg, "ollama_model", DEFAULT_OLLAMA_MODEL)
+        self.ollama_model = cfg.ollama_model
         self._client = None
         # A12: the hourly spend cap. `spend` is injected so a test can drive it with a
         # fake clock; `clock` is what the cap measures against (the engine's own clock,
@@ -376,7 +369,7 @@ class Judge:
                 import httpx
 
                 # trust_env=False: a system proxy must never see agent data meant for the local model
-                self._client = httpx.Client(base_url=getattr(cfg, "ollama_url", DEFAULT_OLLAMA_URL),
+                self._client = httpx.Client(base_url=cfg.ollama_url,
                                             timeout=cfg.judge_timeout_seconds,
                                             transport=transport, trust_env=False)
         except Exception as exc:
