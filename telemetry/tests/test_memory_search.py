@@ -1,6 +1,8 @@
+from contextlib import closing
 from dataclasses import replace
 from types import SimpleNamespace
 
+import httpx
 import numpy as np
 import pytest
 
@@ -73,6 +75,108 @@ def test_dimension_mismatch(store, monkeypatch):
     monkeypatch.setattr(Embedder, "vector", lambda self, text: np.ones(12, dtype="<f4"))
     with pytest.raises(ValueError, match="dimension"):
         store.search_similar(QUERY)
+
+
+def test_incident_survives_sqlite_reopen(tmp_path, monkeypatch):
+    path = str(tmp_path / "persistent-memory.db")
+    monkeypatch.setattr(Embedder, "configured", classmethod(lambda cls: cls()))
+    try:
+        writer = LocalStore(path)
+        with closing(writer._conn):
+            monkeypatch.setattr(memory.shared_store, "get_store", lambda: writer)
+            memory.index_doc(LOOP)
+
+        reader = LocalStore(path)
+        with closing(reader._conn):
+            monkeypatch.setattr(memory.shared_store, "get_store", lambda: reader)
+            matches = memory.search_similar(LOOP.text)
+            assert [match.doc for match in matches] == [LOOP]
+            match = matches[0]
+            assert (match.score, match.vector_score, match.keyword_score) == pytest.approx((1.0, 1.0, 1.0))
+    finally:
+        memory._adapter.cache_clear()
+
+
+def test_same_id_replaces_document_embedding_and_keywords(store, monkeypatch):
+    updated = replace(LOOP, text="Circuit breaker", fix="Cap attempts", outcome="approved")
+    vectors = {LOOP.text: [1, 0], updated.text: [0, 1]}
+    monkeypatch.setattr(Embedder, "vector", lambda self, text: np.array(vectors[text], dtype="<f4"))
+
+    store.index_doc(LOOP)
+    store.index_doc(LOOP)
+    assert [match.doc for match in store.search_similar(LOOP.text)] == [LOOP]
+
+    store.index_doc(updated)
+    assert store.search_similar(updated.text) == [memory.MemoryMatch(updated, 1.0, 1.0, 1.0)]
+    assert store.search_similar(LOOP.text) == [memory.MemoryMatch(updated, 0.0, 0.0, 0.0)]
+
+
+def test_mock_embeddings_rank_vector_and_keyword_matches(store, monkeypatch):
+    query = "retry"
+    loop = replace(LOOP, text="Repeated attempts")
+    keyword_match = replace(COST, text="Retry budget")
+    opposite = replace(COST, doc_id="incident:99", text="Storage quota")
+    vectors = {
+        query: [1, 0],
+        loop.text: [1, 0],
+        keyword_match.text: [0.6, 0.8],
+        opposite.text: [-1, 0],
+    }
+    monkeypatch.setattr(Embedder, "vector", lambda self, text: np.array(vectors[text], dtype="<f4"))
+
+    for doc in (opposite, loop, keyword_match):
+        store.index_doc(doc)
+
+    matches = store.search_similar(query)
+    assert [match.doc for match in matches] == [keyword_match, loop, opposite]
+    for match, scores in zip(matches, [(0.8, 0.6, 1.0), (0.5, 1.0, 0.0), (0.0, -1.0, 0.0)]):
+        assert (match.score, match.vector_score, match.keyword_score) == pytest.approx(scores)
+    assert store.search_similar(query, k=2) == matches[:2]
+    assert store.search_similar(query, k=1, exclude_doc_ids={keyword_match.doc_id}) == [matches[1]]
+    assert store.search_similar(query, pattern="infinite_loop") == [matches[1]]
+
+
+def test_nonblank_query_on_empty_memory(store):
+    assert store.search_similar(QUERY) == []
+
+
+@pytest.mark.parametrize("provider", ["ollama", "gemini"])
+@pytest.mark.parametrize(("failure", "error_type"), [
+    ("timeout", httpx.ReadTimeout),
+    ("unavailable", httpx.HTTPStatusError),
+    ("invalid-vector", ValueError),
+])
+def test_provider_failure_preserves_incident_memory(store, monkeypatch, provider, failure, error_type):
+    store.embedder = Embedder(provider, "test-model")
+
+    def respond(url, **kwargs):
+        embedding = {"values": [3, 4]} if provider == "gemini" else [3, 4]
+        return httpx.Response(200, json={"embedding": embedding}, request=httpx.Request("POST", url))
+
+    def fail(url, **kwargs):
+        request = httpx.Request("POST", url)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("embedding request timed out", request=request)
+        if failure == "unavailable":
+            return httpx.Response(503, request=request)
+        embedding = {"values": []} if provider == "gemini" else []
+        return httpx.Response(200, json={"embedding": embedding}, request=request)
+
+    monkeypatch.setattr(httpx, "post", respond)
+    store.index_doc(LOOP)
+
+    monkeypatch.setattr(httpx, "post", fail)
+    with pytest.raises(error_type):
+        store.index_doc(COST)
+    with pytest.raises(error_type):
+        store.index_doc(replace(LOOP, text="Changed incident", outcome="approved"))
+    with pytest.raises(error_type):
+        store.search_similar(QUERY)
+
+    monkeypatch.setattr(httpx, "post", respond)
+    matches = store.search_similar(LOOP.text)
+    assert [match.doc for match in matches] == [LOOP]
+    assert matches[0].score == pytest.approx(1.0)
 
 
 def test_offline_orders_demo(tmp_path, monkeypatch):
