@@ -85,6 +85,13 @@ def main() -> None:
     kind = "fake" if args.fake else settings.executor
     store = get_store()
     tighten_the_write_timeout(store)
+    if args.fake and settings.memory_enabled:
+        from telemetry.memory.seed import ensure_demo_seed
+
+        try:
+            ensure_demo_seed()
+        except Exception:
+            log.warning("Could not seed synthetic demo incident memory")
     try:
         executor = build_executor(kind, store, args)
     except Exception as exc:

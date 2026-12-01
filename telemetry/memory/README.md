@@ -13,9 +13,11 @@ its content and keyword entry.
 
 The default embedder hashes words and adjacent word pairs to 384 float32
 dimensions. Search selects the current provider and model and rejects eligible
-rows with a different dimension. For FJ-1, the score is the mean of positive
-cosine similarity and a binary keyword match. SQLite uses FTS5 and Supabase
-uses Postgres full-text search. Equal scores sort by document ID. Results below
+rows with a different dimension. Search ranks the top 50 positive cosine and
+top 50 keyword candidates and combines their ranks with RRF (offset 60), scaled
+by the maximum two-list score. SQLite uses FTS5 BM25 and Supabase uses Postgres
+ts_rank_cd. Keyword scores are normalized to the maximum in the eligible corpus.
+Common English stopwords are dropped. Equal fused scores sort by document ID. Results below
 `settings.memory_min_score` (default 0.15) are omitted. An omitted public search
 limit uses `settings.memory_k` (default 3). An explicit zero returns no results.
 
@@ -35,7 +37,28 @@ The default hash model is now `hash-ngram-v2`. Its tokenization preserves Unicod
 combining marks, including Bangla vowel signs. Existing `hash-ngram-v1` rows stay
 isolated by the model filter. Reindex source documents to use v2, or explicitly
 select v1 to retain the original hash algorithm. SQLite/Postgres keyword tokenization parity remains a separate staging
-verification item. Ranked keywords, stopword filtering and RRF belong to FJ-2.
+verification item.
+
+`telemetry.memory.chunking.chunk_doc` builds stable contextual postmortem chunks
+with headers and an 800-character total limit. Use `index_postmortem(doc)` to
+replace the complete chunk set atomically, including removal of obsolete chunks.
+Embeddings are prepared before the replacement, so a provider failure preserves
+the previous set. Empty text removes all generated chunks. Concurrent complete
+replacements of the same parent are serialized. Do not mix individual `index_doc`
+writes for generated chunk IDs with a simultaneous complete replacement.
+Run `python -m telemetry.memory.eval_retrieval` for the labelled-data comparison;
+the measured results and limitations are in EVAL.md.
+
+## Synthetic demo incidents
+
+The bundled ShopBD incidents are fictional. With `CS_MEMORY_ENABLED=true`, run
+`python -m telemetry.memory.seed --demo` to seed an empty store. Rerunning the
+command leaves a nonempty store alone. Use `--force` to upsert the same 20 stable
+demo IDs, including recovery after a partial failure. Other document IDs are not
+deleted. `ensure_demo_seed()` provides the same empty-store behavior for the
+future fake-brain startup integration. The hosted store checks emptiness and
+then writes separate documents, so concurrent first-time seeding and other writes
+are not an atomic operation. `--force` can overwrite documents using demo IDs.
 
 ## Offline verification
 
@@ -52,14 +75,13 @@ public search function and prints the top result. The expected ID is
 ## Providers and staging
 
 The factory reads `embed_provider` and `embed_model` from shared settings when
-present and otherwise uses hash. The shared contract owners need to expose
-`CS_EMBED_PROVIDER`, `CS_EMBED_MODEL`, `CS_MEMORY_ENABLED` and `CS_MEMORY_K`
-for deployment configuration. An explicit `Embedder("ollama", "nomic-embed-text")`
+present and otherwise uses hash. An explicit `Embedder("ollama", "nomic-embed-text")`
 or `Embedder("gemini", "gemini-embedding-001")` can also be injected into either
 backend. Ollama needs the selected model installed locally. Gemini uses the
 existing Gemini API key. See the [Gemini embeddings API](https://ai.google.dev/api/embeddings).
 
 For staging, enable pgvector, apply `telemetry/db/migrations/0004_memory_docs.sql`
+and `0005_memory_hybrid.sql` in order,
 and configure the existing server-side Supabase store. The migration enables
 row-level security and restricts the search RPC to the service role. Run the
 same index/search calls on staging to verify the migration, extension search

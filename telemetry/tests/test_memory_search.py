@@ -34,7 +34,7 @@ class FakeSupabase:
         return SimpleNamespace(execute=lambda: None)
 
     def rpc(self, name, args):
-        assert name == "search_memory_docs"
+        assert name == "search_memory_docs_hybrid"
         rows = []
         for row in self.rows.values():
             if row["embed_provider"] != args["q_provider"] or row["embed_model"] != args["q_model"]:
@@ -44,10 +44,22 @@ class FakeSupabase:
             if row["dim"] != len(args["q_vec"]):
                 raise ValueError("Embedding dimension mismatch")
             sim = float(np.dot(row["embedding"], args["q_vec"]))
-            hit = float(bool(set(args["q_terms"]).intersection(tokens(row["text"]))))
+            hit = float(len(set(args["q_terms"]).intersection(tokens(row["text"]))))
             rows.append(dict(row, vector_score=sim, keyword_score=hit))
-        rows.sort(key=lambda r: (-max(r["vector_score"], 0)-r["keyword_score"], r["doc_id"]))
-        return SimpleNamespace(execute=lambda: SimpleNamespace(data=rows[:args["q_k"]]))
+        vector_rows = sorted((r for r in rows if r["vector_score"] > 0),
+                             key=lambda r: (-r["vector_score"], r["doc_id"]))[:50]
+        keyword_rows = sorted((r for r in rows if r["keyword_score"] > 0),
+                              key=lambda r: (-r["keyword_score"], r["doc_id"]))[:50]
+        scores = {}
+        for ordered in (vector_rows, keyword_rows):
+            for rank, row in enumerate(ordered, 1):
+                scores[row["doc_id"]] = scores.get(row["doc_id"], 0) + 30.5 / (60 + rank)
+        maximum = max((row["keyword_score"] for row in rows), default=0)
+        candidates = [dict(row, score=scores[row["doc_id"]],
+                           keyword_score=row["keyword_score"] / maximum if maximum else 0)
+                      for row in rows if row["doc_id"] in scores]
+        candidates.sort(key=lambda r: (-r["score"], r["doc_id"]))
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=candidates[:args["q_k"]]))
 
 
 @pytest.fixture(params=["sqlite", "supabase"])
@@ -131,7 +143,7 @@ def test_mock_embeddings_rank_vector_and_keyword_matches(store, monkeypatch):
 
     matches = store.search_similar(query)
     assert [match.doc for match in matches] == [keyword_match, loop]
-    for match, scores in zip(matches, [(0.8, 0.6, 1.0), (0.5, 1.0, 0.0)]):
+    for match, scores in zip(matches, [(0.5 + 30.5 / 62, 0.6, 1.0), (0.5, 1.0, 0.0)]):
         assert (match.score, match.vector_score, match.keyword_score) == pytest.approx(scores)
     assert store.search_similar(query, k=2) == matches[:2]
     assert store.search_similar(query, k=1, exclude_doc_ids={keyword_match.doc_id}) == [matches[1]]
