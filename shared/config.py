@@ -228,6 +228,7 @@ class Settings:
     embed_model: str = ""
     memory_k: int = 3
     memory_min_score: float = 0.15
+    memory_min_vector_score: float = 0.15
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
     embed_timeout_seconds: float = 5.0
@@ -339,6 +340,7 @@ def load_settings() -> Settings:
         embed_model=_str("CS_EMBED_MODEL"),
         memory_k=max(0, _int("CS_MEMORY_K", 3)),
         memory_min_score=min(1.0, max(0.0, _float("CS_MEMORY_MIN_SCORE", 0.15))),
+        memory_min_vector_score=min(1.0, max(0.0, _float("CS_MEMORY_MIN_VECTOR_SCORE", 0.15))),
         ollama_url=_str("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
         ollama_model=_str("OLLAMA_MODEL", "qwen2.5:3b"),
         embed_timeout_seconds=max(0.1, _float("CS_EMBED_TIMEOUT_SECONDS", 5.0)),

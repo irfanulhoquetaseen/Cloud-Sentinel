@@ -18,8 +18,22 @@ top 50 keyword candidates and combines their ranks with RRF (offset 60), scaled
 by the maximum two-list score. SQLite uses FTS5 BM25 and Supabase uses Postgres
 ts_rank_cd. Keyword scores are normalized to the maximum in the eligible corpus.
 Common English stopwords are dropped. Equal fused scores sort by document ID. Results below
-`settings.memory_min_score` (default 0.15) are omitted. An omitted public search
+`settings.memory_min_score` (default 0.15) are omitted. Search also filters raw
+cosine similarity below `settings.memory_min_vector_score`
+(environment `CS_MEMORY_MIN_VECTOR_SCORE`, default 0.15, clamped to 0..1).
+This initial floor is model-dependent and is not a calibrated confidence or a
+guarantee that a fix is applicable. A value of zero permits zero-similarity
+keyword results, but excludes negative similarities. Both filters run before
+the requested result limit. RRF remains a relative ranking, not an absolute
+relevance score. An omitted public search
 limit uses `settings.memory_k` (default 3). An explicit zero returns no results.
+
+On the bundled 70-incident family-labelled evaluation with `hash-ngram-v2`,
+`python -m telemetry.memory.eval_retrieval --provider hash` yielded hybrid
+hit@1 0.5000, hit@3 0.7714 and MRR 0.6357 with the 0.15 floor. Setting
+`CS_MEMORY_MIN_VECTOR_SCORE=0` yielded 0.5000, 0.7571 and 0.6349 respectively.
+These family-level retrieval measurements do not validate fix safety or tune
+the floor for other embedding providers.
 
 SQLite copies eligible rows under the store lock, then releases it before
 stacking and scoring the embedding matrix. An incompatible eligible row rejects
