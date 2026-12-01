@@ -11,7 +11,7 @@ from collections import defaultdict
 from typing import Optional
 
 from brain.policy import Policy
-from brain import alert_hooks
+from brain import alert_hooks, memory_hooks
 from shared.contracts import (COMMAND_TYPES, ROGUE_KINDS, ActionRow, AlertRow, CommandRow, ToolCallRow,
                               agent_view, load_json)
 
@@ -476,6 +476,7 @@ def decide_heal_proposal(store, proposal_id: int, decision: str, requested_by: s
         result = decide_heal(store, proposal_id, decision, actor, reason, audit_enabled)
         if result["status"] == "applied" and result["kind"] == "memory_patch":
             alert_hooks.notify("agent.healed", result["agent_id"], "warn", reason or "heal applied")
+            memory_hooks.healed(result.get("verdict_id"), result.get("patch"))
         return result
     except LookupError as exc:
         raise ApiError(404, str(exc))
