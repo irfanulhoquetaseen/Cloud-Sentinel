@@ -8,10 +8,11 @@ import pytest
 
 from brain.detectors import Finding, Level
 from brain.judge import SYSTEM_PROMPT, JudgeContext, build_user_message
-from brain.memory_hint import (MAX_LINE_CHARS, build_query, failing_tool, find_similar, format_block,
-                               format_line, guess_pattern)
+from brain.memory_hint import (MAX_LINE_CHARS, RELATED_PATTERNS, build_query, failing_tool,
+                               find_similar, format_block, format_line, guess_pattern, search_patterns)
 from brain.tests.test_judge import ctx as plain_ctx
 from brain.tuning import MEMORY_EXTRA, MEMORY_PROMPT_VERSION, PROMPT_VARIANTS, with_memory
+from shared.contracts import PATTERNS
 from telemetry.memory import MemoryDoc, MemoryMatch
 
 
@@ -395,3 +396,63 @@ def test_an_unsure_verdict_does_not_apply_the_reused_patch(cfg):
     sim, memory = _brain_with_memory(cfg, confidence=0.6)
     assert not any(a["action"] == "AUTO_HEAL" for a in sim.store.recent_actions(50))
     assert sim.store.get_memory("beta")["content"]["order_4471"] == memory["order_4471"]
+
+
+# ── C3: related pattern names (retrieval only) ──
+def by_name(**stored):
+    """A fake search over {pattern: [matches]}; records the name filter of every call."""
+    calls = []
+
+    def search(query, k, *, pattern=None, exclude_doc_ids=None):
+        calls.append(pattern)
+        if pattern is None:
+            return [m for ms in stored.values() for m in ms][:k]
+        return stored.get(pattern, [])[:k]
+
+    return search, calls
+
+
+@pytest.mark.parametrize("pattern, names", [
+    ("token_spike", ("token_spike", "token_bomb")),
+    ("bad_tool_call", ("bad_tool_call", "risky_tool")),
+    ("unsafe_tool_input", ("unsafe_tool_input", "risky_tool")),
+    ("infinite_loop", ("infinite_loop",)),
+    (None, (None,)),
+])
+def test_search_patterns(pattern, names):
+    assert search_patterns(pattern) == names
+
+
+def test_no_judge_name_is_made_up_for_a_rule_only_incident():
+    assert guess_pattern(["budget_exceeded"]) is None
+    assert all("budget_exceeded" not in names for names in RELATED_PATTERNS.values())
+    assert not set(RELATED_PATTERNS) - set(PATTERNS)
+
+
+def test_a_token_spike_also_finds_token_bomb_incidents(on):
+    search, calls = by_name(
+        token_spike=[match(1.0, pattern="token_spike", doc_id="incident:s"),
+                     match(0.5, pattern="token_spike", doc_id="incident:s2")],
+        token_bomb=[match(1.0, pattern="token_bomb", doc_id="a-bomb"),
+                    match(0.9, pattern="token_bomb", doc_id="a-bomb2")])
+    found_ = find_similar(ctx(rules=["token_spike"]), on, search=search)
+    assert calls == ["token_spike", "token_bomb"]
+    # best k over both names; on equal scores the exact name comes first
+    assert [m.doc.doc_id for m in found_] == ["incident:s", "a-bomb", "a-bomb2"]
+
+
+def test_a_rule_only_incident_searches_once_without_a_name(on):
+    search, calls = by_name(token_bomb=[match(pattern="token_bomb")])
+    assert len(find_similar(ctx(rules=["budget_exceeded"]), on, search=search)) == 1
+    assert calls == [None]
+
+
+@pytest.mark.parametrize("verdict_pattern, stored", [
+    ("token_spike", "token_bomb"),
+    ("bad_tool_call", "risky_tool"),
+    ("unsafe_tool_input", "risky_tool"),
+])
+def test_a_related_name_never_reuses_a_fix(on, verdict_pattern, stored):
+    v = verdict(pattern=verdict_pattern)
+    reuse_fix(v, [match(1.0, pattern=stored)], on)
+    assert (v.suggested_fix, v.patch, v.fix_from_memory) == ("", None, "")

@@ -40,6 +40,38 @@ _RULE_PATTERNS = (
     ("token_rate_hard", "token_spike"),
 )
 
+# Stored incidents may use other names for a judge pattern (the demo memory seed does). These
+# names are related, not the same: they widen the search only. reuse_fix() still needs the
+# exact pattern. Rules with no judge pattern (e.g. budget_exceeded) have no entry: they are
+# guessed as None, so their search is not filtered by name.
+RELATED_PATTERNS = {
+    "token_spike": ("token_bomb",),
+    "bad_tool_call": ("risky_tool",),
+    "unsafe_tool_input": ("risky_tool",),
+}
+
+
+def search_patterns(pattern: Optional[str]) -> tuple:
+    """The stored pattern names to search for: the judge's name first, then the related ones."""
+    return (pattern, *RELATED_PATTERNS.get(pattern, ())) if pattern else (None,)
+
+
+def _search(search: Callable, query: str, k: int, pattern: Optional[str], exclude: set) -> list:
+    """
+    The best k matches over the pattern and its related names. The memory search filters by one
+    name at a time, so each name is searched once. A score is a rank within one search, so on
+    equal scores the exact name wins, then the higher vector similarity.
+    """
+    names = search_patterns(pattern)
+    if len(names) == 1:
+        return list(search(query, k, pattern=names[0], exclude_doc_ids=exclude) or [])[:k]
+    found: dict = {}
+    for name in names:
+        for m in search(query, k, pattern=name, exclude_doc_ids=exclude) or []:
+            found.setdefault(m.doc.doc_id, m)
+    return sorted(found.values(), key=lambda m: (-m.score, m.doc.pattern != pattern,
+                                                 -m.vector_score, m.doc.doc_id))[:k]
+
 
 def guess_pattern(rules: Iterable[str]) -> Optional[str]:
     """The pattern the detector signals point to, or None (then the search is not filtered)."""
@@ -113,7 +145,7 @@ def find_similar(ctx, cfg, *, exclude_doc_ids: Optional[Iterable[str]] = None,
 
     def run() -> None:
         try:
-            result.append(list(search(query, k, pattern=pattern, exclude_doc_ids=exclude) or []))
+            result.append(_search(search, query, k, pattern, exclude))
         except Exception as exc:
             log.warning("memory search failed, judging without similar incidents: %s", exc)
         finally:
@@ -124,7 +156,7 @@ def find_similar(ctx, cfg, *, exclude_doc_ids: Optional[Iterable[str]] = None,
         log.warning("memory search took longer than %.0f ms, judging without similar incidents",
                     budget_seconds * 1000)
         return []
-    return result[0][:k] if result else []
+    return result[0] if result else []
 
 
 def _as_patch(fix: str) -> Optional[dict]:

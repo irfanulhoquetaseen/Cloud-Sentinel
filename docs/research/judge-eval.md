@@ -586,3 +586,48 @@ model, so its scores are not a result (see TM-1 for this model).
 
 Known limits: some reasoning models reject `temperature` 0, and those calls fall back. Prices for
 other services' models are not in `shared/pricing.py` yet (a contract change).
+
+## TM-3 (2026-12-01): added time of incident memory
+
+How much time memory adds to one gray-zone judgement, before the LLM call. Target: p95 of 150 ms or
+less. **Met in every case in two runs; the closest is two searches over 10,000 docs.**
+
+| Memory docs | Case | Searches | p50 | p95, run 1 | p95, run 2 |
+|---|---|---|---|---|---|
+| 1,000 | one pattern name (`loop_exact`) | 1 | 6.9 ms | 7.8 ms | 8.1 ms |
+| 1,000 | two names (`token_spike`) | 2 | 13.1-13.3 ms | 14.9 ms | 14.9 ms |
+| 1,000 | no name filter (`budget_exceeded`) | 1 | 10.6 ms | 11.7 ms | 11.5 ms |
+| 10,000 | one pattern name (`loop_exact`) | 1 | 58.4-58.7 ms | 64.3 ms | 63.6 ms |
+| 10,000 | two names (`token_spike`) | 2 | 116.9-117.3 ms | 125.9 ms | 126.6 ms |
+| 10,000 | no name filter (`budget_exceeded`) | 1 | 102.7-103.4 ms | 109.8 ms | 112.1 ms |
+
+Command (run twice, 100 judgements per case, every search returned 3 matches):
+
+```bash
+python -m brain.memory_bench
+```
+
+What was measured: building the query, searching, and building the user message with the
+`<similar_incidents>` block, minus building the message without it. Machine: the one in the TM-1
+setup table. Memory code: `final-dev` at `7efdcc5` (includes the FJ-2 hybrid search). Store: a
+SQLite file with the offline `hash` embedder and synthetic docs spread over 10 pattern names.
+
+Not measured: the LLM call, Supabase, and a network embedder (`CS_EMBED_PROVIDER=gemini` or
+`ollama` adds an embedding request to every search). The first search of each store is not counted.
+The time grows with the number of docs, so a much larger memory than 10,000 docs, or related names
+with a network embedder, needs a new measurement. A search slower than 1 s is dropped and the judge
+works without memory.
+
+**Related pattern names.** Stored incidents may use other names than the judge (the demo seed uses
+`token_bomb` and `risky_tool`). `token_spike` also searches `token_bomb`; `bad_tool_call` and
+`unsafe_tool_input` also search `risky_tool`. This widens retrieval only: a stored fix is reused only
+when the pattern name is exactly the verdict's. The memory search filters by one name, so each name
+is one search. Today the detector rules never guess `bad_tool_call` or `unsafe_tool_input` before the
+judge answers, so only the `token_spike` entry takes effect on the live path. A `risky_tool` doc is
+found only by a search with no name filter. `budget_exceeded` is a detector rule, not a judge pattern,
+and has no entry.
+
+**About scores.** Since FJ-2 the score is a rank within one search, not an absolute similarity. By
+the formula in `telemetry/memory/ranking.py`, every ranked candidate scores about 0.27 or more, so the
+default `CS_MEMORY_MIN_SCORE` of 0.15 removes none of them. For fix reuse, the real limits are the
+exact pattern name, the "healed" outcome and the heal gates.
