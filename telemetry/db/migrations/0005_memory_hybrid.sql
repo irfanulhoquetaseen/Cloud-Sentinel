@@ -68,3 +68,38 @@ revoke execute on function public.search_memory_docs_hybrid(vector,text[],intege
     from public, anon, authenticated;
 grant execute on function public.search_memory_docs_hybrid(vector,text[],integer,text,text[],text,text)
     to service_role;
+
+-- Replacing all chunks for one parent takes one transaction and serializes
+-- concurrent replacements of that parent. Embeddings are prepared by the caller.
+create or replace function public.replace_memory_chunks(p_doc_id text, p_rows jsonb)
+returns void language plpgsql security invoker as $$
+declare
+    prefix text := p_doc_id || '#';
+begin
+    if p_doc_id is null or p_doc_id = '' or jsonb_typeof(p_rows) is distinct from 'array' then
+        raise exception 'Invalid chunk replacement';
+    end if;
+    if exists (
+        select 1 from jsonb_array_elements(p_rows) item
+        where left(item->>'doc_id', length(prefix)) is distinct from prefix
+           or substring(item->>'doc_id' from length(prefix) + 1) !~ '^[0-9]+$'
+    ) then
+        raise exception 'Invalid chunk document ID';
+    end if;
+    perform pg_advisory_xact_lock(hashtextextended(p_doc_id, 0));
+    delete from public.memory_docs d
+      where left(d.doc_id, length(prefix)) = prefix
+        and substring(d.doc_id from length(prefix) + 1) ~ '^[0-9]+$';
+    insert into public.memory_docs
+        (doc_id, kind, agent_id, pattern, text, fix, outcome, created_at,
+         embed_provider, embed_model, dim, embedding)
+    select r.doc_id, r.kind, r.agent_id, r.pattern, r.text, r.fix, r.outcome,
+           r.created_at, r.embed_provider, r.embed_model, r.dim, r.embedding::vector
+    from jsonb_to_recordset(p_rows) as r(
+        doc_id text, kind text, agent_id text, pattern text, text text, fix text,
+        outcome text, created_at text, embed_provider text, embed_model text,
+        dim integer, embedding text);
+end;
+$$;
+revoke execute on function public.replace_memory_chunks(text,jsonb) from public, anon, authenticated;
+grant execute on function public.replace_memory_chunks(text,jsonb) to service_role;

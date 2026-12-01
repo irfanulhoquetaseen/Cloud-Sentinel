@@ -40,8 +40,12 @@ select v1 to retain the original hash algorithm. SQLite/Postgres keyword tokeniz
 verification item.
 
 `telemetry.memory.chunking.chunk_doc` builds stable contextual postmortem chunks
-with headers and an 800-character total limit. Reindexing the same chunks upserts
-their IDs. Removing obsolete chunks after a shorter replacement is not yet provided.
+with headers and an 800-character total limit. Use `index_postmortem(doc)` to
+replace the complete chunk set atomically, including removal of obsolete chunks.
+Embeddings are prepared before the replacement, so a provider failure preserves
+the previous set. Empty text removes all generated chunks. Concurrent complete
+replacements of the same parent are serialized. Do not mix individual `index_doc`
+writes for generated chunk IDs with a simultaneous complete replacement.
 Run `python -m telemetry.memory.eval_retrieval` for the labelled-data comparison;
 the measured results and limitations are in EVAL.md.
 

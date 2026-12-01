@@ -61,6 +61,31 @@ class SqliteMemoryStore:
             self.db.execute("DELETE FROM memory_fts WHERE doc_id=?", (doc.doc_id,))
             self.db.execute("INSERT INTO memory_fts(doc_id,text) VALUES (?,?)", (doc.doc_id, doc.text))
 
+    def index_postmortem(self, doc: MemoryDoc) -> None:
+        """Replace all generated chunks atomically after embedding succeeds."""
+        from .chunking import chunk_doc
+
+        chunks = chunk_doc(doc)
+        rows = []
+        for chunk in chunks:
+            vector = self.embedder.vector(chunk.text)
+            rows.append({**asdict(chunk), "embed_provider": self.embedder.provider,
+                         "embed_model": self.embedder.model, "dim": len(vector),
+                         "embedding": vector.tobytes()})
+        prefix = doc.doc_id + "#"
+        with self.lock, self.db:
+            ids = [row[0] for row in self.db.execute(
+                "SELECT doc_id FROM memory_docs WHERE substr(doc_id, 1, ?) = ?",
+                (len(prefix), prefix)) if row[0][len(prefix):].isascii()
+                and row[0][len(prefix):].isdigit()]
+            self.db.executemany("DELETE FROM memory_fts WHERE doc_id=?", [(doc_id,) for doc_id in ids])
+            self.db.executemany("DELETE FROM memory_docs WHERE doc_id=?", [(doc_id,) for doc_id in ids])
+            for row in rows:
+                columns = ", ".join(row)
+                placeholders = ", ".join("?" for _ in row)
+                self.db.execute(f"INSERT INTO memory_docs ({columns}) VALUES ({placeholders})", tuple(row.values()))
+                self.db.execute("INSERT INTO memory_fts(doc_id,text) VALUES (?,?)", (row["doc_id"], row["text"]))
+
     def search_similar(self, query: str, k: int = 3, *, pattern: str | None = None,
                        exclude_doc_ids: set[str] | None = None,
                        mode: str = "hybrid") -> list[MemoryMatch]:
@@ -109,6 +134,18 @@ class SupabaseMemoryStore:
                "dim": len(vector), "embedding": vector.tolist()}
         self.client.table("memory_docs").upsert(row, on_conflict="doc_id").execute()
 
+    def index_postmortem(self, doc: MemoryDoc) -> None:
+        """Embed all chunks, then replace them in one database transaction."""
+        from .chunking import chunk_doc
+
+        rows = []
+        for chunk in chunk_doc(doc):
+            vector = self.embedder.vector(chunk.text)
+            rows.append({**asdict(chunk), "embed_provider": self.embedder.provider,
+                         "embed_model": self.embedder.model, "dim": len(vector),
+                         "embedding": vector.tolist()})
+        self.client.rpc("replace_memory_chunks", {"p_doc_id": doc.doc_id, "p_rows": rows}).execute()
+
     def search_similar(self, query: str, k: int = 3, *, pattern: str | None = None,
                        exclude_doc_ids: set[str] | None = None) -> list[MemoryMatch]:
         """Retrieve compatible ranked documents through the memory RPC."""
@@ -149,6 +186,13 @@ def index_doc(doc: MemoryDoc) -> None:
     if not getattr(settings, "memory_enabled", False):
         return
     get_store().index_doc(doc)
+
+
+def index_postmortem(doc: MemoryDoc) -> None:
+    """Atomically replace a postmortem's chunks when memory is enabled."""
+    if not getattr(settings, "memory_enabled", False):
+        return
+    get_store().index_postmortem(doc)
 
 
 def search_similar(query: str, k: int | None = None, *, pattern: str | None = None,
