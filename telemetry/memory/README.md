@@ -193,3 +193,9 @@ documents, calls the real hybrid RPC through the Data API, checks filtering and
 scores, and deletes its own rows in a `finally` block. A failed cleanup fails the
 test; check the reported IDs on staging if cleanup fails. Never commit or send the
 service key in chat. The test performs real writes, so use a staging project.
+# Recent memory
+
+`telemetry.memory.list_recent(limit=20)` returns `MemoryDoc` records newest first,
+with `doc_id` as the tie-breaker. It returns an empty list when memory is disabled
+or the limit is not positive. It does not create embeddings or contact an embedding
+provider. Use the existing shared store configuration for SQLite or Supabase.
