@@ -39,7 +39,9 @@ cloudsentinel-mcp --api-url http://cs.internal:8000
 
 `--http` on a **non-localhost** bind refuses to start unless `CS_API_TOKEN` is set. A
 public bind without a token is a remote-control surface for your fleet, so the server
-shuts down instead of serving it. The API then requires the token on every request.
+shuts down instead of serving it. With a token set, every HTTP request needs
+`Authorization: Bearer <token>`, or the answer is `401`. The server speaks plain HTTP: from
+another machine, put it behind an HTTPS proxy.
 
 ## Tools
 

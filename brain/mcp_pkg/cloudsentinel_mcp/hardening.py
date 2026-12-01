@@ -17,6 +17,7 @@ fleet from one chat client, not from a fleet of clients.
 """
 from __future__ import annotations
 
+import hmac
 import time
 from collections import deque
 from typing import Any, Callable, Iterable, Optional
@@ -218,6 +219,40 @@ class RateLimiter:
         self.calls.clear()
 
 
+# ── the HTTP token ───────────────────────────────────────────────────────────
+class RequireBearer:
+    """
+    ASGI wrapper for --http: every request needs "Authorization: Bearer <token>".
+
+    The server calls the API with its own token, so whoever can talk to it can act on the fleet.
+    Anything but the start/stop messages is refused before it reaches the MCP app.
+    """
+
+    def __init__(self, app, token: str):
+        if not token:
+            raise ValueError("RequireBearer needs a token")
+        self.app = app
+        self._token = token.encode("utf-8")
+
+    def _allowed(self, scope) -> bool:
+        values = [value for name, value in scope.get("headers", []) if name.lower() == b"authorization"]
+        if len(values) != 1:
+            return False
+        scheme, _, given = values[0].partition(b" ")
+        return scheme.lower() == b"bearer" and hmac.compare_digest(given.strip(), self._token)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan" or (scope["type"] == "http" and self._allowed(scope)):
+            return await self.app(scope, receive, send)
+        if scope["type"] != "http":          # a websocket, or something new: closed
+            return await send({"type": "websocket.close", "code": 1008})
+        body = b'{"detail": "missing or wrong bearer token"}'
+        await send({"type": "http.response.start", "status": 401,
+                    "headers": [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer"),
+                                (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+
 # ── read-only gate ───────────────────────────────────────────────────────────
 def tool_is_allowed(tool_name: str, readonly: bool, destructive_tools: Iterable[str]) -> bool:
     """With read-only mode on, only the tools that change nothing are exposed."""
@@ -233,4 +268,4 @@ def read_only_tools(all_tools: Iterable[str], destructive_tools: Iterable[str]) 
 
 __all__ = ["ToolError", "RateLimiter", "check_agent_id", "check_reason", "check_choice",
            "check_positive_id", "check_number", "check_content", "check_yaml", "check_query", "check_k", "check_incident_id",
-           "tool_is_allowed", "read_only_tools"]
+           "tool_is_allowed", "read_only_tools", "RequireBearer"]

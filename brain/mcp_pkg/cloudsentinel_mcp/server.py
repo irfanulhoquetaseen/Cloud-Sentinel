@@ -32,7 +32,7 @@ from mcp.types import ToolAnnotations
 
 from .client import ApiClient
 from .config import McpSettings, load_settings
-from .hardening import (RateLimiter, ToolError, check_agent_id, check_choice, check_content,
+from .hardening import (RateLimiter, RequireBearer, ToolError, check_agent_id, check_choice, check_content,
                         check_incident_id, check_k, check_number, check_positive_id, check_query,
                         check_reason, check_yaml, tool_is_allowed)
 
@@ -386,6 +386,12 @@ def _check_http_bind(cfg: McpSettings) -> None:
             f"(the API then requires \"Authorization: Bearer <token>\" on every request)")
 
 
+def http_app(cfg: McpSettings):
+    """The Streamable HTTP app. With CS_API_TOKEN set, on any address, it demands the token."""
+    app = mcp.streamable_http_app(host=cfg.http_host)
+    return RequireBearer(app, cfg.api_token) if cfg.api_token else app
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     parser = argparse.ArgumentParser(
         prog="cloudsentinel-mcp",
@@ -421,7 +427,9 @@ def main(argv: Optional[list[str]] = None) -> None:
 
     if args.http:
         _check_http_bind(settings)
-        mcp.run("streamable-http", host=settings.http_host, port=settings.http_port)
+        import uvicorn   # comes with the mcp package; only --http needs it
+
+        uvicorn.run(http_app(settings), host=settings.http_host, port=settings.http_port)
     else:
         mcp.run("stdio")
 

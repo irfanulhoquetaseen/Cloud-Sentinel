@@ -368,6 +368,68 @@ def test_http_on_a_local_bind_needs_no_token(cs):
     cs._check_http_bind(local)  # must not raise
 
 
+# --http: the token is not only needed to start, every request has to carry it
+HTTP_TOKEN = "test-only-token"
+INITIALIZE = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+              "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                         "clientInfo": {"name": "test", "version": "1"}}}
+
+
+def _http_settings(token: str, host: str = "127.0.0.1"):
+    from cloudsentinel_mcp.config import McpSettings
+
+    return McpSettings(api_url="http://localhost:8000", api_token=token, readonly=False,
+                       rate_limit_per_min=30, http_host=host, http_port=8765)
+
+
+def _initialize(app, authorization=None):
+    """One MCP initialize request, in process (no socket)."""
+    from fastapi.testclient import TestClient
+
+    headers = {"Accept": "application/json, text/event-stream"}
+    if authorization is not None:
+        headers["Authorization"] = authorization
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+        return client.post("/mcp", json=INITIALIZE, headers=headers)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
+@pytest.mark.parametrize("authorization", [None, "", "Bearer", "Bearer wrong", f"Basic {HTTP_TOKEN}",
+                                           HTTP_TOKEN, f"Bearer {HTTP_TOKEN}x", f"Bearer {HTTP_TOKEN[:-1]}"])
+def test_http_refuses_a_request_without_the_right_token(cs, host, authorization):
+    response = _initialize(cs.http_app(_http_settings(HTTP_TOKEN, host)), authorization)
+    assert response.status_code == 401 and response.headers["www-authenticate"] == "Bearer"
+    assert HTTP_TOKEN not in response.text
+
+
+def test_http_accepts_the_right_token(cs):
+    response = _initialize(cs.http_app(_http_settings(HTTP_TOKEN)), f"Bearer {HTTP_TOKEN}")
+    assert response.status_code == 200 and "cloudsentinel" in response.text
+
+
+def test_http_on_a_local_bind_without_a_token_stays_open(cs):
+    assert _initialize(cs.http_app(_http_settings(""))).status_code == 200
+
+
+def test_main_serves_the_protected_app(cs, monkeypatch):
+    """The wrapper counts only if --http really serves it."""
+    import dataclasses
+
+    import uvicorn
+    from cloudsentinel_mcp.hardening import RequireBearer
+
+    served = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: served.update(app=app, **kw))
+    for field in dataclasses.fields(cs.settings):   # main() writes to the settings: put them back
+        monkeypatch.setattr(cs.settings, field.name, getattr(cs.settings, field.name))
+    monkeypatch.setattr(cs.client, "token", "")
+    monkeypatch.setattr(cs.client, "base_url", cs.client.base_url)
+    monkeypatch.setattr(cs.limiter, "limit", cs.limiter.limit)
+    cs.settings.api_token = HTTP_TOKEN
+    cs.main(["--http", "--host", "0.0.0.0", "--port", "8799"])
+    assert isinstance(served["app"], RequireBearer) and (served["host"], served["port"]) == ("0.0.0.0", 8799)
+
+
 def test_the_token_is_sent_as_both_headers(cs):
     from cloudsentinel_mcp.client import ApiClient
 

@@ -50,7 +50,9 @@ Set CS_API_TOKEN to a secret value, or bind a local address with --host 127.0.0.
 
 A public bind without a token is a remote-control surface for your fleet — anyone who can
 reach the port can pause and kill agents. The server shuts down instead of serving it. With
-a token set, the API requires `Authorization: Bearer <token>` on every request.
+a token set (on any address), the MCP server answers `401` to every HTTP request that does not
+carry `Authorization: Bearer <token>`. The server speaks plain HTTP: from another machine, put
+it behind an HTTPS proxy, or the token can be read on the way.
 
 ## Config snippets
 
