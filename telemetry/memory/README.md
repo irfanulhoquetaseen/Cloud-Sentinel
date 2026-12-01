@@ -25,14 +25,35 @@ on_event({"event": "heal.applied", "doc_id": "verdict:42", "fix": "bounded retri
 on_event({"event": "postmortem", "doc": postmortem_doc})
 ```
 
-The worker embeds and indexes off the caller's thread. A heal reads and updates
-the existing verdict, retaining its original evidence. A late duplicate verdict
-does not erase a healed result. Postmortems use the existing atomic chunk
-replacement. This queue is bounded and in-memory: it can drop events on overflow,
-process exit or provider failure; a heal arriving before its verdict is indexed is
-not retried. Cross-process ordering is not guaranteed. Monitor logs and replay
-events where durable indexing is required. `events.flush()` is for tests and
-shutdown, not the engine tick.
+The worker embeds and indexes off the caller's thread. The brain's SQLite and
+Supabase verdict and applied memory-heal paths write the source row and event
+in one database transaction. The SQLite worker reads `LOCAL_DB_PATH`; the
+Supabase worker reads the shared server-side outbox. Both retry provider failures
+and heals whose verdict is not yet indexed. Indexing and acknowledgement are
+fenced by the lease token, and a late duplicate verdict cannot erase a heal.
+An interrupted claim can take up to five minutes to become available again.
+`events.flush()` waits for pending retries and can time out.
+
+Direct `on_event` submissions, including generated postmortems, perform a
+separate synchronous outbox write and are not atomic with another source write.
+Callers must check the returned acceptance result and must not use this path on
+the engine tick. With memory enabled, postmortem generation reports an error if
+the outbox does not accept the event; the caller can retry. A crash before a
+direct submission or loss of an ephemeral SQLite file can still lose an event.
+Use persistent SQLite storage; apply the Supabase migration before enabling this
+version, and verify its HTTP path on staging before the demo.
+
+With the migration applied to a designated staging database, set
+`CS_TEST_SUPABASE_URL`, `CS_TEST_SUPABASE_REF`, and `CS_TEST_SUPABASE_KEY` in a
+private environment, then run:
+
+```sh
+python -m pytest -q telemetry/tests/test_memory_events_http_staging.py -k transactional_events
+```
+
+This opt-in test inserts UUID-namespaced synthetic rows, starts the shared worker,
+checks the healed document, and removes only its own rows. A cleanup failure
+reports the synthetic namespace. Never commit or share the service key.
 
 Run `python -m pytest -q -s telemetry/tests/test_memory_events.py -k slow_indexer`
 to print enqueue time while a deliberately blocked indexer remains busy.

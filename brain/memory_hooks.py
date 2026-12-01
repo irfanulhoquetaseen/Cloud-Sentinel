@@ -8,6 +8,20 @@ from shared.contracts import postmortem_markdown, utc_now_iso
 log = logging.getLogger(__name__)
 
 
+def start() -> None:
+    """Recover locally persisted indexing events when the brain starts."""
+    if not getattr(settings, "memory_enabled", False):
+        return
+    try:
+        from telemetry.memory.events import start as start_worker
+        start_worker()
+    except Exception:
+        log.exception("Could not start memory event recovery")
+
+
+start()
+
+
 def verdict(verdict_id, row, symptoms: str, config=None) -> None:
     cfg = config or settings
     if not getattr(cfg, "memory_enabled", False) or not verdict_id or row.action not in ("PAUSE", "KILL"):
@@ -49,6 +63,8 @@ def postmortem(report: dict, config=None) -> None:
         doc = MemoryDoc(f"postmortem:{report['incident_id']}", "postmortem", report.get("agent_id"),
                         root.get("pattern"), postmortem_markdown(report), None,
                         None, utc_now_iso())
-        on_event({"event": "postmortem", "doc": doc})
-    except Exception:
+        if not on_event({"event": "postmortem", "doc": doc}):
+            raise RuntimeError("Postmortem memory event was not durably accepted")
+    except Exception as exc:
         log.warning("Could not queue postmortem memory")
+        raise RuntimeError("Postmortem memory event was not durably accepted") from exc
