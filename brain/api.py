@@ -23,11 +23,13 @@ from brain import cascade as brain_cascade
 from brain import budget as brain_budget
 from brain import explain as brain_explain
 from brain import postmortem as brain_postmortem
+from brain import similar as brain_similar
 from brain.policy import Policy
 from brain.policy_reload import PolicyManager
 from brain.policy_schema import validate_yaml as policy_schema_validate
 from shared.config import Settings
-from shared.contracts import (CONTRACT_VERSION, HEAL_DECISIONS, HEAL_STATUSES,
+from shared.contracts import (SIMILAR_K_DEFAULT, clamp_k,
+                              CONTRACT_VERSION, HEAL_DECISIONS, HEAL_STATUSES,
                               TOOL_DECISIONS, ToolRegistryRow, postmortem_markdown as postmortem_md,
                               security_report_view, security_tool, security_tools_view)
 
@@ -274,6 +276,25 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
                                  media_type="text/markdown; charset=utf-8")
 
     # ── the budget tree (CONTRACTS §6, B4) ──
+    # ── final round (CONTRACTS §12 C2, TM-4): similar incidents and judge providers ──
+    @app.get("/v1/agents/{agent_id}/similar-incidents", dependencies=[Depends(auth)])
+    def similar_incidents(agent_id: str, k: int = SIMILAR_K_DEFAULT) -> dict:
+        view = next((a for a in service.fleet_view(store) if a["agent_id"] == agent_id), None)
+        if view is None:
+            raise HTTPException(404, f"agent {agent_id} not found")
+        return brain_similar.for_agent(store, live_policy(), cfg, view, clamp_k(k))
+
+    @app.get("/v1/incidents/{incident_id}/similar", dependencies=[Depends(auth)])
+    def incident_similar(incident_id: int, k: int = SIMILAR_K_DEFAULT) -> dict:
+        answer = brain_similar.for_incident(store, cfg, incident_id, clamp_k(k))
+        if answer is None:
+            raise HTTPException(404, f"incident {incident_id} not found")
+        return answer
+
+    @app.get("/v1/judge/providers", dependencies=[Depends(auth)])
+    def judge_providers() -> dict:
+        return brain_similar.providers(cfg, judge)
+
     @app.get("/v1/budgets", dependencies=[Depends(auth)])
     def budgets() -> dict:
         """
