@@ -1,6 +1,8 @@
 """C1 incident memory. Connections and credentials belong to the shared store."""
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from functools import lru_cache
+import re
 import time
 
 import numpy as np
@@ -37,12 +39,32 @@ def _match(row: dict, vector: float, keyword: float, score: float) -> MemoryMatc
     return MemoryMatch(doc, score, vector, keyword)
 
 
+_TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})?$")
+
+
+def _timestamp_us(value: str | None) -> int | None:
+    """Parse supported ISO timestamps; naive times are UTC, invalid times sort last."""
+    if not isinstance(value, str) or not _TIMESTAMP.fullmatch(value):
+        return None
+    if value[-6:-5] in ("+", "-") and (int(value[-5:-3]) > 15 or int(value[-2:]) > 59):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        delta = dt.astimezone(timezone.utc) - datetime(1970, 1, 1, tzinfo=timezone.utc)
+        return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+    except (ValueError, OverflowError):
+        return None
+
+
 class SqliteMemoryStore:
     """Persist memory through the application's SQLite connection."""
     def __init__(self, store: shared_store.LocalStore, embedder: Embedder):
         self.embedder = embedder
         self.db, self.lock = store._conn, store._lock
         with self.lock, self.db:
+            self.db.create_function("memory_timestamp_us", 1, _timestamp_us, deterministic=True)
             self.db.execute("""CREATE TABLE IF NOT EXISTS memory_docs (
                 doc_id TEXT PRIMARY KEY, kind TEXT, agent_id TEXT, pattern TEXT, text TEXT,
                 fix TEXT, outcome TEXT, created_at TEXT, embed_provider TEXT,
@@ -75,7 +97,7 @@ class SqliteMemoryStore:
         with self.lock:
             rows = self.db.execute(
                 "SELECT doc_id, kind, agent_id, pattern, text, fix, outcome, created_at "
-                "FROM memory_docs ORDER BY created_at DESC, doc_id ASC LIMIT ?", (limit,)).fetchall()
+                "FROM memory_docs ORDER BY memory_timestamp_us(created_at) DESC, doc_id ASC LIMIT ?", (limit,)).fetchall()
         return [MemoryDoc(**dict(row)) for row in rows]
 
     def commit_event_document(self, doc: MemoryDoc, item_id: int, token: str) -> bool:
@@ -218,8 +240,7 @@ class SupabaseMemoryStore:
         """Read the newest documents without fetching embeddings."""
         if limit <= 0:
             return []
-        rows = (self.client.table("memory_docs").select(",".join(MemoryDoc.__dataclass_fields__))
-                .order("created_at", desc=True, nullsfirst=False).order("doc_id").limit(limit).execute().data or [])
+        rows = self.client.rpc("list_recent_memory", {"p_limit": limit}).execute().data or []
         return [MemoryDoc(**row) for row in rows]
 
     def index_postmortem(self, doc: MemoryDoc) -> None:

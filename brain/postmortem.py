@@ -122,7 +122,7 @@ def _evidence_spans(store, agent_id: str, before_ts: float, limit: int = _EVIDEN
     return picked[-limit:]
 
 
-def build_postmortem(store, incident_id: int, now: Optional[float] = None) -> Optional[dict]:
+def build_postmortem(store, incident_id: int, now: Optional[float] = None, *, _index_memory: bool = True) -> Optional[dict]:
     """
     The whole `PostmortemReport` for one incident, or `None` when the incident
     does not exist.
@@ -135,6 +135,9 @@ def build_postmortem(store, incident_id: int, now: Optional[float] = None) -> Op
     alert = _find_alert(store, incident_id)
     if alert is None:
         return None
+
+    if _index_memory:
+        memory_hooks.request_postmortem(int(incident_id), store)
 
     agent_id = str(alert.get("agent_id") or "")
     alert_ts = _parse_ts(alert.get("created_at"))
@@ -202,7 +205,8 @@ def build_postmortem(store, incident_id: int, now: Optional[float] = None) -> Op
          "detected_at": alert_ts or None, "healed_at": healed_at},
         resolution=_resolution(actions, agent_id),
     )
-    memory_hooks.postmortem(report)
+    if _index_memory:
+        memory_hooks.postmortem(report, store)
     return report
 
 
