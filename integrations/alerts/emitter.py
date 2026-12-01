@@ -1,5 +1,6 @@
 """Send signed C4 webhook events without blocking the engine."""
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
@@ -10,6 +11,7 @@ import threading
 import httpx
 
 from shared.config import settings
+from shared.contracts import validate_webhook_url
 
 
 log = logging.getLogger(__name__)
@@ -30,6 +32,69 @@ class Delivery:
 _queue: queue.Queue = queue.Queue(maxsize=MAX_PENDING)
 _thread: threading.Thread | None = None
 _lock = threading.Lock()
+_config_lock = threading.Lock()
+_overrides: dict = {}
+
+
+def configure(enabled=None, webhook_url=None, min_severity=None) -> None:
+    """Atomically update process-local delivery settings; the secret stays in settings."""
+    changes = {}
+    if enabled is not None:
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a boolean")
+        changes["alerts_enabled"] = enabled
+    if webhook_url is not None:
+        if not isinstance(webhook_url, str):
+            raise ValueError("webhook URL must be a string")
+        error = validate_webhook_url(webhook_url)
+        if error:
+            raise ValueError(error)
+        changes["webhook_url"] = webhook_url.strip()
+    if min_severity is not None:
+        if not isinstance(min_severity, str) or min_severity not in SEVERITIES:
+            raise ValueError("min_severity must be warn or critical")
+        changes["alert_min_severity"] = min_severity
+    with _config_lock:
+        _overrides.update(changes)
+
+
+def _configuration():
+    with _config_lock:
+        return (_overrides.get("alerts_enabled", getattr(settings, "alerts_enabled", False)),
+                _overrides.get("webhook_url", getattr(settings, "webhook_url", "")),
+                _overrides.get("alert_min_severity", getattr(settings, "alert_min_severity", "warn")),
+                getattr(settings, "webhook_secret", ""))
+
+
+def _delivery(event: dict, url: str, secret: str) -> Delivery:
+    body = json.dumps({field: event[field] for field in FIELDS}, ensure_ascii=False,
+                      separators=(",", ":"), allow_nan=False).encode("utf-8")
+    signature = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    return Delivery(url, body, signature)
+
+
+def send_test(timeout: float = 3.0) -> dict:
+    """Send one signed synthetic event immediately, even if delivery is disabled."""
+    _, url, _, secret = _configuration()
+    if not url or not secret:
+        return {"ok": False, "status": None, "error": "Webhook URL or signing secret is not configured"}
+    if validate_webhook_url(url):
+        return {"ok": False, "status": None, "error": "Webhook URL is invalid"}
+    event = {"event": "agent.paused", "agent_id": "test-alert", "severity": "warn",
+             "reason": "Synthetic alert delivery test", "dollars_saved": 0,
+             "dashboard_url": "", "ts": datetime.now(timezone.utc).isoformat()}
+    try:
+        delivery = _delivery(event, url, secret)
+        response = httpx.post(delivery.url, content=delivery.body,
+                              headers={"Content-Type": "application/json", "X-CS-Signature": delivery.signature},
+                              timeout=timeout, follow_redirects=False)
+        ok = 200 <= response.status_code < 300
+        return {"ok": ok, "status": response.status_code,
+                "error": "" if ok else "Webhook returned an unsuccessful HTTP status"}
+    except httpx.TimeoutException:
+        return {"ok": False, "status": None, "error": "Webhook request timed out"}
+    except Exception:
+        return {"ok": False, "status": None, "error": "Webhook request failed"}
 
 
 def _deliver(delivery: Delivery) -> None:
@@ -68,11 +133,9 @@ def emit(event: dict) -> None:
     """Queue a signed event, silently ignoring disabled or filtered alerts."""
     global _thread
     try:
-        if not getattr(settings, "alerts_enabled", False):
+        enabled, url, threshold, secret = _configuration()
+        if not enabled:
             return
-        url = getattr(settings, "webhook_url", "")
-        secret = getattr(settings, "webhook_secret", "")
-        threshold = getattr(settings, "alert_min_severity", "warn")
         if not url or not secret or threshold not in SEVERITIES:
             log.warning("Alert webhook is not configured")
             return
@@ -81,14 +144,12 @@ def emit(event: dict) -> None:
             return
         if SEVERITIES[event["severity"]] < SEVERITIES[threshold]:
             return
-        body = json.dumps({field: event[field] for field in FIELDS}, ensure_ascii=False,
-                          separators=(",", ":"), allow_nan=False).encode("utf-8")
-        signature = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+        delivery = _delivery(event, url, secret)
         with _lock:
             if _thread is None or not _thread.is_alive():
                 _thread = threading.Thread(target=_work, name="alert-webhook", daemon=True)
                 _thread.start()
-            _queue.put_nowait(Delivery(url, body, signature))
+            _queue.put_nowait(delivery)
     except queue.Full:
         log.warning("Alert queue is full; alert was dropped")
     except Exception:

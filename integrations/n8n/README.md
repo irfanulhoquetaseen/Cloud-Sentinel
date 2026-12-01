@@ -77,3 +77,12 @@ The sender retries one timeout or 5xx response. A timeout after Slack receives a
 message can produce a duplicate. Queue processing finishes without guaranteeing
 Slack delivery; inspect n8n and Slack to confirm it. Validate the workflow again
 in the target n8n and Slack environment before relying on it.
+# Runtime alert configuration
+
+`integrations.alerts.emitter.configure(enabled=None, webhook_url=None, min_severity=None)`
+updates only the specified settings in the running process. An empty webhook URL
+disables delivery; the signing secret remains in `CS_WEBHOOK_SECRET` and is never
+accepted by this function. Overrides are lost when the process restarts.
+`send_test(timeout=3.0)` sends one signed synthetic event immediately, even when
+alerts are disabled, and returns `{"ok": bool, "status": int | None, "error": str}`.
+It does not expose the URL or secret in error messages.
