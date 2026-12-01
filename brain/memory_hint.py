@@ -69,14 +69,23 @@ def _search(search: Callable, query: str, k: int, pattern: Optional[str], exclud
     for name in names:
         for m in search(query, k, pattern=name, exclude_doc_ids=exclude) or []:
             found.setdefault(m.doc.doc_id, m)
-    return sorted(found.values(), key=lambda m: (-m.score, m.doc.pattern != pattern,
-                                                 -m.vector_score, m.doc.doc_id))[:k]
+    return sorted(found.values(), key=lambda m: (-score_of(m), m.doc.pattern != pattern,
+                                                 -float(getattr(m, "vector_score", 0) or 0), m.doc.doc_id))[:k]
 
 
 def guess_pattern(rules: Iterable[str]) -> Optional[str]:
     """The pattern the detector signals point to, or None (then the search is not filtered)."""
     present = set(rules)
     return next((pattern for rule, pattern in _RULE_PATTERNS if rule in present), None)
+
+
+def score_of(match) -> float:
+    """A match's score as a finite float; anything else counts as 0."""
+    try:
+        score = float(match.score)
+    except (TypeError, ValueError, AttributeError):
+        return 0.0
+    return score if math.isfinite(score) else 0.0
 
 
 def _one_line(value: object) -> str:
@@ -87,7 +96,7 @@ def _one_line(value: object) -> str:
 def failing_tool(tools: list[dict]) -> str:
     """The tool of the most recent failed call, or ""."""
     for call in reversed(tools or []):
-        if str(call.get("status")) == "error" and call.get("tool"):
+        if isinstance(call, dict) and str(call.get("status")) == "error" and call.get("tool"):
             return str(call["tool"])
     return ""
 
@@ -104,7 +113,7 @@ def build_query(ctx) -> str:
     parts.extend(_one_line(r) for r in ctx.finding.reasons[:MAX_REASONS] if str(r).strip())
     prompts: list[str] = []
     for item in reversed(ctx.prompts or []):
-        text = _one_line(item.get("prompt", ""))[:MAX_PROMPT_CHARS]
+        text = _one_line(item.get("prompt", "") if isinstance(item, dict) else "")[:MAX_PROMPT_CHARS]
         if text and text not in prompts:
             prompts.append(text)
         if len(prompts) == MAX_PROMPTS:
@@ -128,8 +137,14 @@ def find_similar(ctx, cfg, *, exclude_doc_ids: Optional[Iterable[str]] = None,
     """
     if not getattr(cfg, "memory_enabled", False):
         return []
-    k = max(0, int(getattr(cfg, "memory_k", 3) or 0))
-    query = build_query(ctx)
+    try:
+        k = max(0, int(getattr(cfg, "memory_k", 3) or 0))
+        query = build_query(ctx)
+        pattern = guess_pattern(ctx.finding.rules)
+        exclude = set(exclude_doc_ids or ())
+    except Exception as exc:
+        log.warning("could not build the memory search, judging without similar incidents: %s", exc)
+        return []
     if k == 0 or not query:
         return []
     if search is None:
@@ -138,8 +153,6 @@ def find_similar(ctx, cfg, *, exclude_doc_ids: Optional[Iterable[str]] = None,
         except Exception as exc:
             log.warning("incident memory is not available, judging without similar incidents: %s", exc)
             return []
-    pattern = guess_pattern(ctx.finding.rules)
-    exclude = set(exclude_doc_ids or ())
     result: list = []
     done = threading.Event()
 
@@ -181,10 +194,10 @@ def reuse_fix(verdict, matches: list, cfg) -> None:
     """
     if not matches:
         return
-    best = max(matches, key=lambda m: float(m.score) if math.isfinite(float(m.score)) else -1.0)
+    best = max(matches, key=score_of)
     doc = best.doc
     if (not doc.fix or doc.pattern != verdict.pattern or str(doc.outcome or "").lower() != "healed"
-            or not float(best.score) >= float(getattr(cfg, "memory_min_score", 0.15))):
+            or not score_of(best) >= float(getattr(cfg, "memory_min_score", 0.15))):
         return
     patch = _as_patch(doc.fix)
     if patch is not None:
@@ -197,7 +210,7 @@ def reuse_fix(verdict, matches: list, cfg) -> None:
 def format_line(match) -> str:
     """`[score 0.82] agent · pattern · fixed by: … · outcome: …`, at most MAX_LINE_CHARS."""
     doc = match.doc
-    score = float(match.score) if isinstance(match.score, (int, float)) and math.isfinite(match.score) else 0.0
+    score = score_of(match)
     head = f"[score {score:.2f}] {_one_line(doc.agent_id) or 'unknown agent'} · {_one_line(doc.pattern) or 'other'}"
     tail = f" · outcome: {_one_line(doc.outcome) or 'unknown'}"
     head, tail = head[:MAX_LINE_CHARS // 2], tail[:MAX_LINE_CHARS // 4]

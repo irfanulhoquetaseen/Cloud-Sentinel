@@ -465,3 +465,41 @@ def test_the_log_names_the_similar_incidents_but_not_their_text(on, caplog):
         judge.judge(ctx())
     assert "similar incidents for beta: incident:7 (0.82) · fix reused from incident:7" in caplog.text
     assert "SECRET-FIX-TEXT" not in caplog.text
+
+
+# ── C7: the memory step never crashes the judge ──
+class _NoScore:
+    """A match from a misbehaving store: no usable score."""
+    doc = match().doc
+    score = None
+    vector_score = None
+
+
+def test_odd_prompt_and_tool_rows_never_crash_the_judge(on):
+    c = ctx()
+    c.prompts = ["not a dict", {"prompt": "Fetch order 4471"}]
+    c.tools = ["not a dict", {"tool": "orders_api", "status": "error"}]
+    assert "Fetch order 4471" in build_query(c) and "failing tool orders_api" in build_query(c)
+    judge, _ = llm_judge(on, search=found(match())[0])
+    assert judge.judge(c).source == "ollama"
+
+
+def test_a_match_without_a_score_never_crashes_the_judge(on):
+    judge, _ = llm_judge(on, search=lambda *a, **k: [_NoScore()])
+    v = judge.judge(ctx())
+    assert v.source == "ollama" and v.similar_incidents[0]["score"] == 0.0
+
+
+def test_a_broken_memory_step_judges_without_memory(on, monkeypatch, caplog):
+    import brain.judge as judge_module
+
+    def boom(*_, **__):
+        raise RuntimeError("memory exploded")
+
+    monkeypatch.setattr(judge_module, "find_similar", boom)
+    judge, seen = llm_judge(on)
+    with caplog.at_level(logging.WARNING, logger="brain.judge"):
+        v = judge.judge(ctx())
+    assert v.source == "ollama" and v.similar_incidents == []
+    assert seen[0]["messages"][0]["content"] == SYSTEM_PROMPT
+    assert "memory step failed" in caplog.text

@@ -19,7 +19,7 @@ from typing import Optional
 
 from brain.detectors import Finding
 from brain.judge_spend import JudgeSpend
-from brain.memory_hint import find_similar, format_block, reuse_fix
+from brain.memory_hint import find_similar, format_block, reuse_fix, score_of
 from brain.state import Snapshot
 from shared.config import Settings
 from shared.contracts import JUDGE_ACTIONS, PATTERNS
@@ -482,10 +482,14 @@ class Judge:
             if self.provider != "fallback":
                 # TM-3: right before the LLM call, and never for the fallback judge. Memory off,
                 # an error or a slow search all give [] and the judge works exactly as before.
-                similar = find_similar(ctx, self.cfg, exclude_doc_ids=ctx.exclude_doc_ids,
-                                       search=self.memory_search)
-                if similar:
-                    ctx = replace(ctx, similar=similar)
+                try:
+                    similar = find_similar(ctx, self.cfg, exclude_doc_ids=ctx.exclude_doc_ids,
+                                           search=self.memory_search)
+                    if similar:
+                        ctx = replace(ctx, similar=similar)
+                except Exception as exc:
+                    log.warning("memory step failed, judging without similar incidents: %s", exc)
+                    similar = []
             try:
                 if self.provider == "claude":
                     v = self._claude(ctx, prompt_variant)
@@ -503,18 +507,25 @@ class Judge:
             if v.source != "fallback":
                 self.spend.record(v.cost_usd)
                 if similar:
-                    v.similar_incidents = [{"doc_id": m.doc.doc_id, "score": round(float(m.score), 4),
-                                            "fix": m.doc.fix} for m in similar]
-                    reuse_fix(v, similar, self.cfg)
-                    # ids and scores only, never the stored text (until the API shows them, TM-4)
-                    log.info("similar incidents for %s: %s%s", ctx.snapshot.agent_id,
-                             ", ".join(f"{s['doc_id']} ({s['score']:.2f})" for s in v.similar_incidents),
-                             f" · fix reused from {v.fix_from_memory}" if v.fix_from_memory else "")
+                    self._add_memory(v, similar, ctx.snapshot.agent_id)
         if v.source != "fallback" and not v.suggested_fix:
             v.suggested_fix = _memory_fix(ctx.memory) if v.pattern in ("semantic_loop", "infinite_loop") else ""
         v.provider = self.provider
         v.latency_ms = round((time.time() - started) * 1000, 1)
         return v
+
+    def _add_memory(self, v: Verdict, similar: list, agent_id: str) -> None:
+        """TM-3: record what the LLM judge read, and reuse a healed fix. A failure keeps the verdict."""
+        try:
+            v.similar_incidents = [{"doc_id": m.doc.doc_id, "score": round(score_of(m), 4), "fix": m.doc.fix}
+                                   for m in similar]
+            reuse_fix(v, similar, self.cfg)
+            # ids and scores only, never the stored text (until the API shows them, TM-4)
+            log.info("similar incidents for %s: %s%s", agent_id,
+                     ", ".join(f"{s['doc_id']} ({s['score']:.2f})" for s in v.similar_incidents),
+                     f" · fix reused from {v.fix_from_memory}" if v.fix_from_memory else "")
+        except Exception as exc:
+            log.warning("could not record the similar incidents: %s", exc)
 
     def _over_cap(self) -> bool:
         """True when the LLM judge must not be called because of the spend cap."""
