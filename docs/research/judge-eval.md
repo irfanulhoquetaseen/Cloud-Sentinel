@@ -590,16 +590,21 @@ other services' models are not in `shared/pricing.py` yet (a contract change).
 ## TM-3 (2026-12-01): added time of incident memory
 
 How much time memory adds to one gray-zone judgement, before the LLM call. Target: p95 of 150 ms or
-less. **Met in every case in two runs; the closest is two searches over 10,000 docs.**
+less. **Met in every case in two runs, but only just for two searches over 10,000 docs (147.4 ms in
+run 2).**
 
 | Memory docs | Case | Searches | p50 | p95, run 1 | p95, run 2 |
 |---|---|---|---|---|---|
-| 1,000 | one pattern name (`loop_exact`) | 1 | 6.9 ms | 7.8 ms | 8.1 ms |
-| 1,000 | two names (`token_spike`) | 2 | 13.1-13.3 ms | 14.9 ms | 14.9 ms |
-| 1,000 | no name filter (`budget_exceeded`) | 1 | 10.6 ms | 11.7 ms | 11.5 ms |
-| 10,000 | one pattern name (`loop_exact`) | 1 | 58.4-58.7 ms | 64.3 ms | 63.6 ms |
-| 10,000 | two names (`token_spike`) | 2 | 116.9-117.3 ms | 125.9 ms | 126.6 ms |
-| 10,000 | no name filter (`budget_exceeded`) | 1 | 102.7-103.4 ms | 109.8 ms | 112.1 ms |
+| 1,000 | one pattern name (`loop_exact`) | 1 | 6.9-7.0 ms | 8.0 ms | 8.4 ms |
+| 1,000 | two names (`token_spike`) | 2 | 13.3-13.7 ms | 15.1 ms | 17.0 ms |
+| 1,000 | no name filter (`budget_exceeded`) | 1 | 10.5-11.3 ms | 11.4 ms | 14.5 ms |
+| 10,000 | one pattern name (`loop_exact`) | 1 | 63.6-63.9 ms | 71.7 ms | 77.7 ms |
+| 10,000 | two names (`token_spike`) | 2 | 126.7-127.2 ms | 139.9 ms | 147.4 ms |
+| 10,000 | no name filter (`budget_exceeded`) | 1 | 109.7-110.6 ms | 122.0 ms | 132.6 ms |
+
+The slowest single judgements went over 150 ms (max 154.7 ms and 159.5 ms at 10,000 docs). Raw output:
+`docs/evidence/tm3-rag-ablation.md`. An earlier pair of runs on the memory code before PR #23 gave
+p95 up to 126.6 ms.
 
 Command (run twice, 100 judgements per case, every search returned 3 matches):
 
@@ -609,7 +614,7 @@ python -m brain.memory_bench
 
 What was measured: building the query, searching, and building the user message with the
 `<similar_incidents>` block, minus building the message without it. Machine: the one in the TM-1
-setup table. Memory code: `final-dev` at `7efdcc5` (includes the FJ-2 hybrid search). Store: a
+setup table. Memory code: `final-dev` at `4ba7bdf` (FJ-2 hybrid search and the vector-score floor of PR #23). Store: a
 SQLite file with the offline `hash` embedder and synthetic docs spread over 10 pattern names.
 
 Not measured: the LLM call, Supabase, and a network embedder (`CS_EMBED_PROVIDER=gemini` or
@@ -627,10 +632,12 @@ judge answers, so only the `token_spike` entry takes effect on the live path. A 
 found only by a search with no name filter. `budget_exceeded` is a detector rule, not a judge pattern,
 and has no entry.
 
-**About scores.** Since FJ-2 the score is a rank within one search, not an absolute similarity. By
-the formula in `telemetry/memory/ranking.py`, every ranked candidate scores about 0.27 or more, so the
-default `CS_MEMORY_MIN_SCORE` of 0.15 removes none of them. For fix reuse, the real limits are the
-exact pattern name, the "healed" outcome and the heal gates.
+**About scores.** Since FJ-2 the score is a rank within one search, not an absolute similarity, so
+`CS_MEMORY_MIN_SCORE` alone removed almost nothing. PR #23 added `CS_MEMORY_MIN_VECTOR_SCORE`
+(default 0.15): a match also needs a cosine similarity of at least that. Neither is a proof that a
+past fix fits. For fix reuse, TM-3 also needs the exact pattern name and a "healed" outcome, and the
+engine still checks the patch against this agent's own memory and tools (`brain/heal.py`) and the
+heal gates decide whether it is applied.
 
 ## TM-3 (2026-12-01): expected-fix labels
 
