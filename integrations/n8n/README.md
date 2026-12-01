@@ -27,16 +27,53 @@ separate container, pass the necessary settings and secret to that runner too.
 
 ## Publish local environment to the internet
 
-For a short development test, run `cloudflared tunnel --url http://localhost:5678`
-and set the application's `CS_WEBHOOK_URL` to the resulting HTTPS address plus
-`/webhook/cloudsentinel`. The tunnel exposes the local n8n service, including its
-UI, to the internet. n8n authentication and the webhook HMAC protect their
-respective routes. Stop the tunnel when testing is complete.
+For a short development test, use the webhook-only filter before cloudflared.
+The filter accepts only `POST /webhook/cloudsentinel`, limits the request body
+to 16 KiB, and forwards the signature and raw body to n8n. Other routes,
+including the n8n UI, return 404. The n8n workflow verifies the HMAC; a tunnel
+URL is public and is not itself an authentication mechanism.
+
+With Docker running, start the n8n service from the repository root using a
+fixed project name and the same environment variables as above:
+
+```bash
+docker compose -p fj6-slack-test -f integrations/n8n/docker-compose.n8n.yml up -d
+docker run -d --rm --name fj6-webhook-filter --network fj6-slack-test_default \
+  --entrypoint node -v "$(pwd)/integrations/n8n/webhook-filter.cjs:/tmp/webhook-filter.cjs:ro" \
+  n8nio/n8n:1.110.1 /tmp/webhook-filter.cjs
+docker run -d --rm --name fj6-cloudflared --network fj6-slack-test_default \
+  cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://fj6-webhook-filter:5679
+docker logs fj6-cloudflared
+```
+
+Set the sender's `CS_WEBHOOK_URL` to the generated HTTPS URL followed by
+`/webhook/cloudsentinel`; keep `CS_WEBHOOK_SECRET` the same as in n8n. These
+commands use a POSIX shell. Keep the tunnel open only during testing, then run
+`docker stop fj6-cloudflared fj6-webhook-filter`. Do not commit the URL or secret.
+
+## Delivery verification
+
+On 2026-12-01, the headless `brain.demo_runner.run_demo()` ran with alerts enabled
+against a temporary Cloudflare Quick Tunnel, the filter above, the pinned local
+n8n container, and a dedicated Slack test channel. It detected beta's semantic
+loop and paused beta. Both `incident.opened` (WARN) and `agent.paused` (CRITICAL)
+appeared in Slack. Measured from demo invocation to the n8n webhook responses,
+the two requests completed in 0.688 s and 1.235 s respectively; Slack messages
+were separately observed in the channel. This is one local test, not a latency
+guarantee or a test of the hosted Render backend. The demo runs on a virtual
+clock and reported 6 virtual seconds; the numbers above are wall-clock times.
+
+The tunnel returned 404 for the n8n UI path and 401 for an invalid webhook
+signature. The tunnel and filter were stopped after the test. The current demo
+messages have an empty dashboard link because a public dashboard URL is not
+configured in the shared settings.
+
+![Slack warning and critical alerts from the 3 AM demo](slack-delivery.jpg)
 
 The exported workflow imported successfully into the pinned n8n version in an
 isolated local container. Invalid signatures returned 401. A valid synthetic
 request returned 200 when the Slack nodes were replaced with no-ops in that test.
 The sender retries one timeout or 5xx response. A timeout after Slack receives a
 message can produce a duplicate. Queue processing finishes without guaranteeing
-Slack delivery; inspect n8n and Slack to confirm it. The sample workflow and
-live Slack/tunnel delivery require validation in the target n8n environment.
+Slack delivery; inspect n8n and Slack to confirm it. Validate the workflow again
+in the target n8n and Slack environment before relying on it.
