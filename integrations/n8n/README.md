@@ -5,6 +5,12 @@ and routes valid critical and warning alerts to a Slack channel. Invalid signatu
 receive HTTP 401. The workflow is shipped inactive and its Slack nodes require a
 Slack credential to be selected in n8n. No credential or webhook URL is bundled.
 
+The workflow also includes a disabled optional SMTP email node for both severity
+branches. To enable it, configure `CS_ALERT_EMAIL_FROM` and `CS_ALERT_EMAIL_TO`,
+select an SMTP credential in n8n, enable the node, and republish the workflow.
+Email delivery requires a real SMTP service and recipient; it has not been
+verified against one. Slack remains the tested delivery path.
+
 ## Local setup
 
 1. Install and start Docker Desktop. Set `CS_WEBHOOK_SECRET` and
