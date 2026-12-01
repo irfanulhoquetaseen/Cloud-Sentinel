@@ -49,6 +49,17 @@ writes for generated chunk IDs with a simultaneous complete replacement.
 Run `python -m telemetry.memory.eval_retrieval` for the labelled-data comparison;
 the measured results and limitations are in EVAL.md.
 
+## Synthetic demo incidents
+
+The bundled ShopBD incidents are fictional. With `CS_MEMORY_ENABLED=true`, run
+`python -m telemetry.memory.seed --demo` to seed an empty store. Rerunning the
+command leaves a nonempty store alone. Use `--force` to upsert the same 20 stable
+demo IDs, including recovery after a partial failure. Other document IDs are not
+deleted. `ensure_demo_seed()` provides the same empty-store behavior for the
+future fake-brain startup integration. The hosted store checks emptiness and
+then writes separate documents, so concurrent first-time seeding and other writes
+are not an atomic operation. `--force` can overwrite documents using demo IDs.
+
 ## Offline verification
 
 From the repository root with the project dependencies installed, run:

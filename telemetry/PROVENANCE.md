@@ -5,6 +5,10 @@ Checked on 16 Nov 2026 against the installed packages (`importlib.metadata`) and
 
 ## Data
 
+- `telemetry/memory/seed_data/demo_incidents.jsonl` contains 20 synthetic incidents
+  for the fictional company ShopBD. Their agent IDs, symptoms and outcomes are
+  invented for the demo. Seeded document IDs use the `demo:shopbd:` prefix.
+
 - The simulated agents (`telemetry/simulators/agent.py`), the demo agents in `telemetry/examples/` and
   `telemetry/simulators/real_agent.py` use **synthetic data only**: made-up customers, order numbers
   (for example 4471) and messages. No real customer data.
