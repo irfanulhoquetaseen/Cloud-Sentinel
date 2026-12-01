@@ -14,11 +14,12 @@ import math
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from brain.detectors import Finding
 from brain.judge_spend import JudgeSpend
+from brain.memory_hint import find_similar, format_block, reuse_fix, score_of
 from brain.state import Snapshot
 from shared.config import Settings
 from shared.contracts import JUDGE_ACTIONS, PATTERNS
@@ -35,6 +36,10 @@ class JudgeContext:
     tools: list[dict]
     memory: dict = field(default_factory=dict)
     history: list[dict] = field(default_factory=list)   # last verdicts for this agent
+    # TM-3: the similar past incidents the LLM judge reads (set by Judge.judge when memory is on),
+    # and memory doc ids to leave out of the search (the incident being judged, in the eval).
+    similar: list = field(default_factory=list)
+    exclude_doc_ids: set = field(default_factory=set)
 
 
 @dataclass
@@ -52,6 +57,11 @@ class Verdict:
     cost_usd: float = 0.0
     # the patch the judge proposes (A3). None = no patch. See brain/heal.py.
     patch: Optional[dict] = None
+    # TM-3 / contract C3: the judge provider that was asked, and the past incidents the LLM judge
+    # read ({doc_id, score, fix}). Empty when memory is off, and always for a fallback answer.
+    provider: str = ""
+    similar_incidents: list = field(default_factory=list)
+    fix_from_memory: str = ""   # the doc_id whose fix was reused (brain/memory_hint.reuse_fix), or ""
 
 
 GEMINI_API_VERSION = "v1beta"   # the Gemini API version that accepts a system instruction
@@ -193,7 +203,9 @@ def build_user_message(ctx: JudgeContext, cfg: Settings) -> str:
             + f"\n\nYour previous verdicts for this agent (newest first): {history}\n"
             + injection
             + f"\n<agent_logs>\n{logs}\n</agent_logs>\n\n<agent_tool_calls>\n{tools}\n</agent_tool_calls>\n\n"
-            f"<agent_memory>\n{memory}\n</agent_memory>")
+            f"<agent_memory>\n{memory}\n</agent_memory>"
+            # TM-3: only when the memory search found something, so without memory nothing changes
+            + (f"\n\n{format_block(ctx.similar)}" if ctx.similar else ""))
 
 
 def _memory_fix(memory: dict) -> str:
@@ -381,9 +393,13 @@ def parse_verdict(data: dict, source: str) -> Verdict:
 
 
 class Judge:
-    def __init__(self, cfg: Settings, spend=None, clock=None, transport=None):
-        """`transport` replaces the network of the Ollama client, so tests can fake it."""
+    def __init__(self, cfg: Settings, spend=None, clock=None, transport=None, memory_search=None):
+        """
+        `transport` replaces the network of the Ollama and OpenAI-compatible clients, so tests can fake it.
+        `memory_search` replaces telemetry.memory.search_similar (TM-3), e.g. with the eval's own store.
+        """
         self.cfg = cfg
+        self.memory_search = memory_search
         self.provider = cfg.judge
         self.ollama_model = cfg.ollama_model
         self.openai_compat_model = cfg.openai_compat_model
@@ -462,6 +478,18 @@ class Judge:
             v = fallback_verdict(ctx, self.cfg, f"judge cost capped at "
                                                f"${self.cfg.judge_max_usd_per_hour:.2f}/hour")
         else:
+            similar = []
+            if self.provider != "fallback":
+                # TM-3: right before the LLM call, and never for the fallback judge. Memory off,
+                # an error or a slow search all give [] and the judge works exactly as before.
+                try:
+                    similar = find_similar(ctx, self.cfg, exclude_doc_ids=ctx.exclude_doc_ids,
+                                           search=self.memory_search)
+                    if similar:
+                        ctx = replace(ctx, similar=similar)
+                except Exception as exc:
+                    log.warning("memory step failed, judging without similar incidents: %s", exc)
+                    similar = []
             try:
                 if self.provider == "claude":
                     v = self._claude(ctx, prompt_variant)
@@ -478,10 +506,26 @@ class Judge:
                 v = fallback_verdict(ctx, self.cfg, f"{self.provider} unavailable")
             if v.source != "fallback":
                 self.spend.record(v.cost_usd)
+                if similar:
+                    self._add_memory(v, similar, ctx.snapshot.agent_id)
         if v.source != "fallback" and not v.suggested_fix:
             v.suggested_fix = _memory_fix(ctx.memory) if v.pattern in ("semantic_loop", "infinite_loop") else ""
+        v.provider = self.provider
         v.latency_ms = round((time.time() - started) * 1000, 1)
         return v
+
+    def _add_memory(self, v: Verdict, similar: list, agent_id: str) -> None:
+        """TM-3: record what the LLM judge read, and reuse a healed fix. A failure keeps the verdict."""
+        try:
+            v.similar_incidents = [{"doc_id": m.doc.doc_id, "score": round(score_of(m), 4), "fix": m.doc.fix}
+                                   for m in similar]
+            reuse_fix(v, similar, self.cfg)
+            # ids and scores only, never the stored text (until the API shows them, TM-4)
+            log.info("similar incidents for %s: %s%s", agent_id,
+                     ", ".join(f"{s['doc_id']} ({s['score']:.2f})" for s in v.similar_incidents),
+                     f" · fix reused from {v.fix_from_memory}" if v.fix_from_memory else "")
+        except Exception as exc:
+            log.warning("could not record the similar incidents: %s", exc)
 
     def _over_cap(self) -> bool:
         """True when the LLM judge must not be called because of the spend cap."""
@@ -489,22 +533,30 @@ class Judge:
             return False        # there is nothing to cap: the fallback costs nothing
         return self.spend.capped()
 
-    def _system_prompt(self, prompt_variant: Optional[str]) -> str:
-        """The prompt to send. `current` (the default) is the one in production."""
-        if not prompt_variant or prompt_variant == "current":
-            return SYSTEM_PROMPT
-        try:
-            from brain.tuning import PROMPT_VARIANTS
+    def _system_prompt(self, prompt_variant: Optional[str], ctx: Optional[JudgeContext] = None) -> str:
+        """
+        The prompt to send. `current` (the default) is the one in production. With similar incidents
+        in `ctx`, the memory prompt version (brain/tuning.py, MEMORY_PROMPT_VERSION) is added.
+        """
+        prompt = SYSTEM_PROMPT
+        if prompt_variant and prompt_variant != "current":
+            try:
+                from brain.tuning import PROMPT_VARIANTS
 
-            return PROMPT_VARIANTS.get(prompt_variant, SYSTEM_PROMPT)
-        except Exception:
-            return SYSTEM_PROMPT
+                prompt = PROMPT_VARIANTS.get(prompt_variant, SYSTEM_PROMPT)
+            except Exception:
+                prompt = SYSTEM_PROMPT
+        if ctx is not None and ctx.similar:
+            from brain.tuning import with_memory
+
+            prompt = with_memory(prompt)
+        return prompt
 
     def _claude(self, ctx: JudgeContext, prompt_variant: Optional[str] = None) -> Verdict:
         response = self._client.messages.create(
             model=self.cfg.claude_model,
             max_tokens=1024,
-            system=self._system_prompt(prompt_variant),
+            system=self._system_prompt(prompt_variant, ctx),
             messages=[{"role": "user", "content": build_user_message(ctx, self.cfg)}],
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": VERDICT_SCHEMA}},
         )
@@ -530,7 +582,7 @@ class Judge:
         response = self._client.models.generate_content(
             model=self.cfg.gemini_model,
             contents=build_user_message(ctx, self.cfg),
-            config={"system_instruction": self._system_prompt(prompt_variant),
+            config={"system_instruction": self._system_prompt(prompt_variant, ctx),
                     "response_mime_type": "application/json"},
         )
         data = json.loads(response.text)
@@ -541,7 +593,7 @@ class Judge:
     def _ollama(self, ctx: JudgeContext, prompt_variant: Optional[str] = None) -> Verdict:
         response = self._client.post("/api/chat", json={
             "model": self.ollama_model,
-            "messages": [{"role": "system", "content": self._system_prompt(prompt_variant)},
+            "messages": [{"role": "system", "content": self._system_prompt(prompt_variant, ctx)},
                          {"role": "user", "content": build_user_message(ctx, self.cfg)}],
             "format": VERDICT_SCHEMA,   # a JSON schema (needs Ollama 0.5 or newer)
             "stream": False,
@@ -568,7 +620,7 @@ class Judge:
         body = {
             "model": self.openai_compat_model,
             "messages": [{"role": "system",
-                          "content": self._system_prompt(prompt_variant) + "\n\n" + OPENAI_COMPAT_REPLY_FORMAT},
+                          "content": self._system_prompt(prompt_variant, ctx) + "\n\n" + OPENAI_COMPAT_REPLY_FORMAT},
                          {"role": "user", "content": build_user_message(ctx, self.cfg)}],
             "temperature": 0,
         }
