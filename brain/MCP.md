@@ -130,6 +130,9 @@ point of the audit trail, so do not leave it empty.
 
 - `cloudsentinel://fleet` — the whole fleet as JSON
 - `cloudsentinel://agents/{agent_id}` — one agent in full
+- `postmortem://{incident_id}` — an incident's post-mortem as Markdown (the id is the alert's id)
+- `memory://recent` — the 20 newest incident memory docs; `"enabled": false` when incident memory
+  is off
 - the `triage_fleet` prompt — a checklist for working through the fleet
 
 ## Safety

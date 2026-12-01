@@ -1,12 +1,15 @@
 """Every MCP tool (CONTRACTS §7) works against the mock API and the real API."""
 import asyncio
+import json
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from mcp.server.mcpserver.exceptions import ResourceError
 
 from brain import mcp_server as m
 from brain.api import create_app
+from shared.contracts import AlertRow
 from shared.mocks import mock_api
 
 WRITE_TOOLS = {"pause_agent", "resume_agent", "kill_agent", "set_budget", "edit_memory", "decide_tool_call",
@@ -87,7 +90,11 @@ class FakeApi:
     """Stands in for the API client: remembers each call and answers with a fixed view."""
 
     def __init__(self):
-        self.calls = []
+        self.calls, self.text = [], ""
+
+    def get_text(self, path):
+        self.calls.append(path)
+        return self.text
 
     def get(self, path):
         self.calls.append(path)
@@ -153,3 +160,44 @@ def test_find_similar_incidents_works_against_the_mock_and_the_real_api(api):
     assert {"q", "enabled", "k", "items"} <= set(by_text) and by_text["q"] == "orders api loop"
     with pytest.raises(m.ToolError, match="not found"):
         m.find_similar_incidents(agent_id="no-such-agent")
+
+
+# ── TM-5: the postmortem and memory resources ───────────────────────────────
+def read(uri: str):
+    """What an MCP client gets for this URI: (text, mime type)."""
+    contents = list(asyncio.run(m.mcp.read_resource(uri)))
+    assert len(contents) == 1
+    return contents[0].content, contents[0].mime_type
+
+
+def test_the_two_new_resources_are_listed():
+    assert "memory://recent" in {str(r.uri) for r in asyncio.run(m.mcp.list_resources())}
+    templates = {t.uri_template: t for t in asyncio.run(m.mcp.list_resource_templates())}
+    assert templates["postmortem://{incident_id}"].mime_type == "text/markdown"
+
+
+def test_the_resources_call_the_right_api_paths(fake_api):
+    fake_api.text = "# Incident 7 - beta looped."
+    assert read("postmortem://7") == ("# Incident 7 - beta looped.", "text/markdown")
+    text, mime = read("memory://recent")
+    assert mime == "application/json" and json.loads(text)["enabled"] is True
+    assert fake_api.calls == ["/v1/incidents/7/postmortem.md", "/v1/memory/recent?limit=20"]
+
+
+@pytest.mark.parametrize("bad", ["abc", "0", "-1", "1.5", "1%3Fx%3D1", "%D9%A1", "99999999999"])
+def test_a_bad_incident_id_never_reaches_the_api(fake_api, bad):
+    with pytest.raises(ResourceError):
+        read(f"postmortem://{bad}")
+    assert fake_api.calls == []
+
+
+def test_the_resources_work_against_the_mock_and_the_real_api(api, sim):
+    if api == "real":   # an incident is an alert: raise one to read about
+        sim.store.insert_alert(AlertRow("beta", "critical", "exact_repeat", "the same prompt 6 times"))
+    incident = 1 if api == "mock" else sim.store.recent_alerts(1)[0]["id"]
+    text, _ = read(f"postmortem://{incident}")
+    assert text.startswith("#") and str(incident) in text
+    recent = json.loads(read("memory://recent")[0])
+    assert {"limit", "enabled", "items"} <= set(recent) and recent["limit"] == 20
+    with pytest.raises(ResourceError, match="not found"):   # the API's own reason reaches the client
+        read("postmortem://999999")

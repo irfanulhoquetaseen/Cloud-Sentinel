@@ -165,6 +165,14 @@ def check_k(k: Any) -> int:
     return k
 
 
+def check_incident_id(value: Any) -> int:
+    """The incident id from a resource URI: plain digits only, because it goes into a URL."""
+    text = str(value)
+    if not (text.isascii() and text.isdigit()) or len(text) > 10:
+        raise ToolError("incident_id must be a positive whole number", "incident_id")
+    return check_positive_id(int(text), "incident_id")
+
+
 # ── rate limit ───────────────────────────────────────────────────────────────
 class RateLimiter:
     """
@@ -224,5 +232,5 @@ def read_only_tools(all_tools: Iterable[str], destructive_tools: Iterable[str]) 
 
 
 __all__ = ["ToolError", "RateLimiter", "check_agent_id", "check_reason", "check_choice",
-           "check_positive_id", "check_number", "check_content", "check_yaml", "check_query", "check_k",
+           "check_positive_id", "check_number", "check_content", "check_yaml", "check_query", "check_k", "check_incident_id",
            "tool_is_allowed", "read_only_tools"]
