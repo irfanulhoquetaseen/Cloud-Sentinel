@@ -1,7 +1,6 @@
 """Background memory indexing is nonblocking and preserves completed events."""
 from dataclasses import replace
-from queue import Full
-from threading import Event
+from threading import Event, Thread
 from time import perf_counter_ns
 from types import SimpleNamespace
 
@@ -14,14 +13,18 @@ from telemetry.memory.embed import Embedder
 
 
 @pytest.fixture
-def backend(monkeypatch):
+def backend(monkeypatch, tmp_path):
     assert events.flush(5)
-    db = LocalStore(":memory:")
+    path = str(tmp_path / "source.db")
+    db = LocalStore(path)
     store = SqliteMemoryStore(db, Embedder())
     monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_enabled=True, memory_min_vector_score=0.0))
     monkeypatch.setattr(memory, "get_store", lambda: store)
+    worker = events.Worker(path)
+    monkeypatch.setattr(events, "_worker", worker)
     yield store
     assert events.flush(5)
+    assert worker.close()
     db._conn.close()
 
 
@@ -63,14 +66,16 @@ def test_disabled_and_unfinished_events_are_ignored(backend, monkeypatch):
 
 def test_slow_indexer_does_not_block_caller(backend, monkeypatch):
     started, release = Event(), Event()
-    original = backend.index_doc
+    original = backend.embedder
 
-    def slow(document):
-        started.set()
-        assert release.wait(5)
-        original(document)
+    class SlowEmbedder:
+        provider, model = original.provider, original.model
+        def vector(self, text):
+            started.set()
+            assert release.wait(5)
+            return original.vector(text)
 
-    monkeypatch.setattr(backend, "index_doc", slow)
+    monkeypatch.setattr(backend, "embedder", SlowEmbedder())
     try:
         start = perf_counter_ns()
         memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()})
@@ -84,36 +89,99 @@ def test_slow_indexer_does_not_block_caller(backend, monkeypatch):
     assert backend.search_similar("orders retries")[0].doc == doc()
 
 
+def test_direct_submission_does_not_report_acceptance_before_commit(backend, monkeypatch):
+    entered, release, returned = Event(), Event(), Event()
+    original = events._worker.submit
+
+    def blocked_submit(*args):
+        entered.set()
+        if not release.wait(5):
+            raise TimeoutError("test did not release the outbox")
+        return original(*args)
+
+    monkeypatch.setattr(events._worker, "submit", blocked_submit)
+    thread = Thread(target=lambda: (memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()}),
+                                    returned.set()), daemon=True)
+    try:
+        thread.start()
+        assert entered.wait(2)
+        returned_without_disk = returned.wait(0.25)
+    finally:
+        release.set()
+        thread.join(5)
+    assert not returned_without_disk, "submission reported acceptance before the outbox committed"
+    assert returned.is_set()
+    assert events.flush(5)
+    assert backend.get_doc(doc().doc_id) is not None
+
+
 def test_indexer_recovers_after_failure(backend, monkeypatch):
-    original = backend.index_doc
+    original = backend.commit_event_document
     calls = []
 
-    def fails_once(document):
+    def fails_once(document, item_id, token):
         calls.append(document.doc_id)
         if len(calls) == 1:
             raise RuntimeError("provider failed")
-        original(document)
+        return original(document, item_id, token)
 
-    monkeypatch.setattr(backend, "index_doc", fails_once)
+    monkeypatch.setattr(backend, "commit_event_document", fails_once)
     memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()})
     memory.on_event({"event": "verdict", "action": "KILL", "doc": replace(doc(), doc_id="verdict:43")})
     assert events.flush(5)
-    assert calls == ["verdict:42", "verdict:43"]
-    assert backend.search_similar("orders retries")[0].doc.doc_id == "verdict:43"
+    assert calls.count("verdict:42") == 2
+    assert calls.count("verdict:43") == 1
+    assert backend.get_doc("verdict:42") is not None
+    assert backend.get_doc("verdict:43") is not None
 
 
-def test_full_queue_does_not_raise(backend, monkeypatch, caplog):
-    def full(_item):
-        raise Full
-
-    with monkeypatch.context() as context:
-        context.setattr(events._pending, "put_nowait", full)
-        memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()})
-    assert "queue is full" in caplog.text
-
-
-def test_heal_without_existing_verdict_does_not_create_partial_document(backend, caplog):
+def test_heal_before_verdict_is_retried(backend):
     memory.on_event({"event": "heal.applied", "doc_id": "verdict:missing", "fix": "bounded retries"})
-    assert events.flush(5)
+    assert not events.flush(0.1)
     assert backend.get_doc("verdict:missing") is None
-    assert "verdict document is not available" in caplog.text
+    missing = replace(doc(), doc_id="verdict:missing")
+    memory.on_event({"event": "verdict", "action": "PAUSE", "doc": missing})
+    assert events.flush(5)
+    healed = backend.get_doc("verdict:missing")
+    assert healed.outcome == "healed" and healed.fix == "bounded retries"
+
+
+def test_older_delayed_heal_does_not_replace_newer_fix(backend, monkeypatch):
+    original = backend.commit_event_document
+    failed = False
+    def fail_first_heal(document, item_id, token):
+        nonlocal failed
+        if document.fix == "first" and not failed:
+            failed = True
+            raise RuntimeError("temporary failure")
+        return original(document, item_id, token)
+    monkeypatch.setattr(backend, "commit_event_document", fail_first_heal)
+    assert memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()})
+    assert memory.on_event({"event": "heal.applied", "doc_id": doc().doc_id, "fix": "first"})
+    assert memory.on_event({"event": "heal.applied", "doc_id": doc().doc_id, "fix": "second"})
+    assert events.flush(5)
+    assert backend.get_doc(doc().doc_id).fix == "second"
+
+
+def test_outbox_replays_after_worker_restart(backend):
+    worker = events._worker
+    original = backend.commit_event_document
+    backend.commit_event_document = lambda *_: (_ for _ in ()).throw(RuntimeError("provider unavailable"))
+    assert memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()})
+    assert not events.flush(0.1)
+    assert worker.close()
+    backend.commit_event_document = original
+    events._worker = events.Worker(worker.path)
+    try:
+        assert events.flush(5)
+        assert backend.get_doc(doc().doc_id) == doc()
+    finally:
+        assert events._worker.close()
+        events._worker = worker
+
+
+def test_outbox_write_failure_is_reported(backend, monkeypatch):
+    def fail(*_args):
+        raise OSError("disk unavailable")
+    monkeypatch.setattr(events._worker, "submit", fail)
+    assert not memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()})
