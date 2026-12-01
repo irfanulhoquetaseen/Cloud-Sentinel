@@ -11,6 +11,32 @@ matches. Both functions reuse the application's shared store. Indexing and
 retrieval run only when called. Re-index a document with the same ID to replace
 its content and keyword entry.
 
+### Background event indexing
+
+`telemetry.memory.on_event(event)` queues completed events when memory is
+enabled. Pass a full `MemoryDoc` snapshot for a PAUSE/KILL verdict or a
+postmortem; use stable IDs `verdict:<id>` and `postmortem:<id>`. Verdict docs
+must have `fix=None` and `outcome=None`: a proposed fix is not an applied fix.
+Pass the applied fix separately after a successful heal:
+
+```python
+on_event({"event": "verdict", "action": "PAUSE", "doc": verdict_doc})
+on_event({"event": "heal.applied", "doc_id": "verdict:42", "fix": "bounded retries"})
+on_event({"event": "postmortem", "doc": postmortem_doc})
+```
+
+The worker embeds and indexes off the caller's thread. A heal reads and updates
+the existing verdict, retaining its original evidence. A late duplicate verdict
+does not erase a healed result. Postmortems use the existing atomic chunk
+replacement. This queue is bounded and in-memory: it can drop events on overflow,
+process exit or provider failure; a heal arriving before its verdict is indexed is
+not retried. Cross-process ordering is not guaranteed. Monitor logs and replay
+events where durable indexing is required. `events.flush()` is for tests and
+shutdown, not the engine tick.
+
+Run `python -m pytest -q -s telemetry/tests/test_memory_events.py -k slow_indexer`
+to print enqueue time while a deliberately blocked indexer remains busy.
+
 The default embedder hashes words and adjacent word pairs to 384 float32
 dimensions. Search selects the current provider and model and rejects eligible
 rows with a different dimension. Search ranks the top 50 positive cosine and

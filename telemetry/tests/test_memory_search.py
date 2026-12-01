@@ -23,6 +23,7 @@ COST = replace(LOOP, doc_id="incident:17", pattern="token_bomb", text="High toke
 class FakeSupabase:
     def __init__(self):
         self.rows = {}
+        self.selected_id = None
 
     def table(self, name):
         assert name == "memory_docs"
@@ -32,6 +33,23 @@ class FakeSupabase:
         assert on_conflict == "doc_id"
         self.rows[row["doc_id"]] = row
         return SimpleNamespace(execute=lambda: None)
+
+    def select(self, columns):
+        return self
+
+    def eq(self, name, value):
+        assert name == "doc_id"
+        self.selected_id = value
+        return self
+
+    def limit(self, count):
+        assert count == 1
+        return self
+
+    def execute(self):
+        row = self.rows.get(self.selected_id)
+        data = [{name: row[name] for name in MemoryDoc.__dataclass_fields__}] if row else []
+        return SimpleNamespace(data=data)
 
     def rpc(self, name, args):
         assert name == "search_memory_docs_hybrid"
@@ -81,6 +99,12 @@ def test_search_contract(store):
     assert store.search_similar("", 0) == []
     store.index_doc(replace(LOOP, text="storage quota"))
     assert store.search_similar("storage quota")[0].doc.text == "storage quota"
+
+
+def test_get_document_for_heal_update(store):
+    assert store.get_doc(LOOP.doc_id) is None
+    store.index_doc(LOOP)
+    assert store.get_doc(LOOP.doc_id) == LOOP
 
 
 def test_dimension_mismatch(store, monkeypatch):
