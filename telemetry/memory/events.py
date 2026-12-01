@@ -117,6 +117,14 @@ class Worker:
             db_path = adapter.db.execute("PRAGMA database_list").fetchone()[2]
         if not db_path or Path(db_path).resolve() != Path(self.path).resolve():
             raise RuntimeError("SQLite outbox and memory store must share one persistent database")
+        if payload["event"] == "postmortem.requested":
+            from shared.store import LocalStore
+            source = LocalStore(self.path)
+            try:
+                _resume_postmortem(source, payload, item_id, token)
+            finally:
+                source._conn.close()
+            return True
         doc = _event_doc(payload, adapter)
         if doc is None:
             return False
@@ -185,6 +193,12 @@ class SupabaseWorker(Worker):
         from .chunking import chunk_doc
 
         adapter = memory.get_store()
+        if payload["event"] == "postmortem.requested":
+            from shared.store import SupabaseStore
+            source = SupabaseStore.__new__(SupabaseStore)
+            source._db = adapter.client
+            _resume_postmortem(source, payload, item_id, token)
+            return True
         doc = _event_doc(payload, adapter)
         if doc is None:
             return False
@@ -225,6 +239,18 @@ class SupabaseWorker(Worker):
             if time.monotonic() >= deadline:
                 return False
             time.sleep(0.05)
+
+
+def _resume_postmortem(source, payload: dict, item_id: int, token: str) -> None:
+    """Rebuild an interrupted request and atomically persist its report and event."""
+    from brain import memory_hooks, postmortem
+    from telemetry import memory
+    if not getattr(memory.settings, "memory_enabled", False):
+        raise RuntimeError("Memory indexing is disabled")
+    report = postmortem.build_postmortem(source, int(payload["incident_id"]), _index_memory=False)
+    if report is None:
+        raise RuntimeError("Postmortem source incident is unavailable")
+    source.complete_postmortem_request(item_id, token, report, asdict(memory_hooks.postmortem_doc(report)))
 
 
 def _event_doc(payload: dict, adapter) -> MemoryDoc | None:

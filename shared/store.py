@@ -59,6 +59,9 @@ class Store(Protocol):
     def insert_metric(self, row: MetricRow) -> None: ...
     def insert_alert(self, row: AlertRow) -> None: ...
     def insert_verdict(self, row: VerdictRow) -> int: ...
+    def request_postmortem_memory(self, incident_id: int) -> None: ...
+    def write_postmortem_with_memory_event(self, report: dict, doc: dict) -> None: ...
+    def complete_postmortem_request(self, item_id: int, token: str, report: dict, doc: dict) -> None: ...
     def insert_action(self, row: ActionRow) -> None: ...
     def insert_command(self, row: CommandRow) -> int: ...
     def finish_command(self, command_id: int, status: str, result: str) -> None: ...
@@ -146,6 +149,8 @@ class LocalStore:
         payload text not null, attempts integer not null default 0,
         next_attempt real not null default 0, lease_until real not null default 0,
         lease_token text);
+    create table if not exists postmortem_reports (
+        incident_id integer primary key, report text not null, created_at text not null);
     create index if not exists memory_event_outbox_doc_id on memory_event_outbox(doc_id, id);
     create index if not exists memory_event_outbox_ready on memory_event_outbox(next_attempt, lease_until, id);
     create table if not exists actions (
@@ -292,6 +297,46 @@ class LocalStore:
             self._conn.execute("INSERT INTO memory_event_outbox (doc_id, payload) VALUES (?, ?)",
                                (doc_id, json.dumps(payload, ensure_ascii=False)))
             return verdict_id
+
+    def write_postmortem_with_memory_event(self, report: dict, doc: dict) -> None:
+        """Commit the report and its indexing event together."""
+        incident_id = int(report["incident_id"])
+        doc_id = f"postmortem:{incident_id}"
+        if incident_id <= 0 or doc.get("doc_id") != doc_id or doc.get("kind") != "postmortem" or not doc.get("text") or not doc.get("created_at"):
+            raise ValueError("invalid postmortem document")
+        payload = {"event": "postmortem", "doc": doc}
+        with self._lock, self._conn:
+            self._conn.execute("INSERT INTO postmortem_reports (incident_id, report, created_at) VALUES (?, ?, ?) "
+                               "ON CONFLICT(incident_id) DO UPDATE SET report=excluded.report, created_at=excluded.created_at",
+                               (incident_id, json.dumps(report, ensure_ascii=False), doc["created_at"]))
+            self._conn.execute("INSERT INTO memory_event_outbox (doc_id, payload) VALUES (?, ?)",
+                               (doc_id, json.dumps(payload, ensure_ascii=False)))
+
+    def request_postmortem_memory(self, incident_id: int) -> None:
+        """Record an intent before report generation so a restart can resume it."""
+        with self._lock, self._conn:
+            if not self._conn.execute("SELECT 1 FROM alerts WHERE id=?", (incident_id,)).fetchone():
+                raise ValueError("incident not found")
+            payload = {"event": "postmortem.requested", "incident_id": incident_id}
+            self._conn.execute("INSERT INTO memory_event_outbox (doc_id, payload) VALUES (?, ?)",
+                               (f"postmortem:{incident_id}", json.dumps(payload)))
+
+    def complete_postmortem_request(self, item_id: int, token: str, report: dict, doc: dict) -> None:
+        """Replace a leased intent with its report event in the same transaction."""
+        incident_id = int(report["incident_id"])
+        if doc.get("doc_id") != f"postmortem:{incident_id}" or doc.get("kind") != "postmortem" or not doc.get("text") or not doc.get("created_at"):
+            raise ValueError("invalid postmortem document")
+        with self._lock, self._conn:
+            cur = self._conn.execute("UPDATE memory_event_outbox SET payload=?, lease_until=0, lease_token=NULL, next_attempt=0 "
+                                     "WHERE id=? AND doc_id=? AND lease_token=? AND lease_until>? "
+                                     "AND json_extract(payload, '$.event')='postmortem.requested'",
+                                     (json.dumps({"event": "postmortem", "doc": doc}, ensure_ascii=False),
+                                      item_id, doc["doc_id"], token, time.time()))
+            if cur.rowcount != 1:
+                raise RuntimeError("Postmortem request lease expired")
+            self._conn.execute("INSERT INTO postmortem_reports (incident_id, report, created_at) VALUES (?, ?, ?) "
+                               "ON CONFLICT(incident_id) DO UPDATE SET report=excluded.report, created_at=excluded.created_at",
+                               (incident_id, json.dumps(report, ensure_ascii=False), doc["created_at"]))
 
     def insert_action(self, row: ActionRow) -> None:
         self._insert("actions", row.to_row())
@@ -595,6 +640,17 @@ class SupabaseStore:
             raise ValueError("memory events are only generated for PAUSE or KILL verdicts")
         response = self._db.rpc("fj3_insert_verdict", {"p_row": row.to_row(), "p_symptoms": symptoms}).execute()
         return int(response.data)
+
+    def write_postmortem_with_memory_event(self, report: dict, doc: dict) -> None:
+        """Write the report and event with one server-side transaction."""
+        self._db.rpc("fj3_write_postmortem", {"p_report": report, "p_doc": doc}).execute()
+
+    def request_postmortem_memory(self, incident_id: int) -> None:
+        self._db.rpc("fj3_request_postmortem", {"p_incident_id": incident_id}).execute()
+
+    def complete_postmortem_request(self, item_id: int, token: str, report: dict, doc: dict) -> None:
+        self._db.rpc("fj3_complete_postmortem_request", {"p_id": item_id, "p_token": token,
+                     "p_report": report, "p_doc": doc}).execute()
 
     def write_memory_with_heal_event(self, agent_id: str, content: dict, edited_by: str,
                                      verdict_id: int, patch: dict, reason: str = "",

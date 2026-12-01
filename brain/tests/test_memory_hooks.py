@@ -114,9 +114,49 @@ def test_postmortem_does_not_report_success_when_outbox_rejects(indexed_sim, mon
     def unavailable(*_args):
         raise OSError("synthetic outbox failure")
 
-    monkeypatch.setattr(events._worker, "submit", unavailable)
+    monkeypatch.setattr(sim.store, "request_postmortem_memory", unavailable)
     with pytest.raises(RuntimeError, match="not durably accepted"):
         postmortem.build_postmortem(sim.store, alert_id, now=sim.now)
+
+
+def test_postmortem_request_recovers_after_process_stops(indexed_sim, monkeypatch):
+    sim, adapter = indexed_sim
+    sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
+    sim.run(35)
+    assert events.flush(5)
+    alert_id = sim.store.recent_alerts(limit=1)[0]["id"]
+    worker = events._worker
+    assert worker.close()
+    # Simulate termination just after the intent commits, before report generation.
+    sim.store.request_postmortem_memory(alert_id)
+    with sim.store._lock:
+        assert sim.store._conn.execute("select 1 from postmortem_reports where incident_id=?", (alert_id,)).fetchone() is None
+    replacement = events.Worker(worker.path)
+    monkeypatch.setattr(events, "_worker", replacement)
+    assert replacement.flush(10)
+    with sim.store._lock:
+        assert sim.store._conn.execute("select 1 from postmortem_reports where incident_id=?", (alert_id,)).fetchone()
+    rows = adapter.db.execute("select doc_id from memory_docs where kind='postmortem'").fetchall()
+    assert any(row[0].startswith(f"postmortem:{alert_id}#") for row in rows)
+
+
+def test_postmortem_report_and_event_roll_back_together(indexed_sim):
+    sim, _ = indexed_sim
+    doc = {"doc_id": "postmortem:123", "kind": "postmortem", "text": "synthetic", "created_at": "2026-01-01"}
+    with sim.store._lock, sim.store._conn:
+        sim.store._conn.execute("CREATE TRIGGER reject_postmortem BEFORE INSERT ON memory_event_outbox "
+                                "WHEN NEW.doc_id='postmortem:123' BEGIN SELECT RAISE(ABORT, 'outbox failed'); END")
+    with pytest.raises(Exception, match="outbox failed"):
+        sim.store.write_postmortem_with_memory_event({"incident_id": 123}, doc)
+    assert not sim.store._conn.execute("select 1 from postmortem_reports where incident_id=123").fetchone()
+
+
+def test_stale_postmortem_lease_cannot_commit(indexed_sim):
+    sim, _ = indexed_sim
+    doc = {"doc_id": "postmortem:123", "kind": "postmortem", "text": "synthetic", "created_at": "2026-01-01"}
+    with pytest.raises(RuntimeError, match="lease expired"):
+        sim.store.complete_postmortem_request(99999, "stale", {"incident_id": 123}, doc)
+    assert not sim.store._conn.execute("select 1 from postmortem_reports where incident_id=123").fetchone()
 
 
 def test_verified_auto_heal_updates_verdict(indexed_sim, monkeypatch):
