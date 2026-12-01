@@ -631,3 +631,24 @@ and has no entry.
 the formula in `telemetry/memory/ranking.py`, every ranked candidate scores about 0.27 or more, so the
 default `CS_MEMORY_MIN_SCORE` of 0.15 removes none of them. For fix reuse, the real limits are the
 exact pattern name, the "healed" outcome and the heal gates.
+
+## TM-3 (2026-12-01): expected-fix labels
+
+**These labels were added for TM-3.** The eval set had no labelled fixes, so each of the 34 "should
+stop" incidents now has `label.expected_fix` (one short sentence) and `label.expected_fix_target`
+(what a good fix must touch). They were written by hand from each incident's own memory, tools and
+prompts, before any RAG run. Nothing else changed: no finding, action label, prompt or family, and
+the fallback scores in the results block above are the same. The 36 incidents that should not be
+stopped have no expected fix.
+
+| `expected_fix_target` | Meaning | Incidents |
+|---|---|---|
+| `memory:<key>` | change the belief in that memory key that keeps the agent going | 17 |
+| `tool:<name>` | deny the tool, or put it behind human approval | 4 |
+| `none` | no machine patch fits; the agent stays stopped and a human decides (prompt injection, memory leak, budget or token runaway) | 13 |
+
+The labels are written by `brain/judge_eval_build.py` (`EXPECTED_FIXES`), so
+`python -m brain.judge_eval_build` keeps them. `brain/tests/test_expected_fixes.py` checks that every
+memory target is a key in that incident's memory and every tool target is a tool it called.
+
+The matching rule (how a heal proposal is compared with the label) is part of the RAG ablation below.
