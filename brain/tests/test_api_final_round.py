@@ -407,3 +407,173 @@ def test_with_fojles_real_emitter_a_put_changes_delivery_and_the_test_is_signed(
     assert sent[0]["headers"]["X-CS-Signature"] == signature
     assert c.put("/v1/alerts/config", json={"webhook_url": "http://example.com/x"}).status_code == 400
     assert emitter._configuration()[1] == new
+
+
+# ── C3: verdict fields ──────────────────────────────────────────────────────
+C3 = ("provider", "similar_incidents")
+
+
+def test_the_engine_saves_the_provider_on_its_verdicts(looping):
+    verdict = looping.store.recent_verdicts(limit=1, agent_id="beta")[0]
+    assert verdict["provider"] == "fallback"
+    assert "similar_incidents" not in verdict   # the fallback judge never reads memory
+
+
+def test_the_engine_saves_what_the_llm_judge_read(sim, cfg, monkeypatch):
+    from brain.judge import Verdict
+
+    read = [{"doc_id": "demo:shopbd:a", "score": 0.82, "fix": "cancel the order"}]
+    answer = Verdict("PAUSE", 0.9, "semantic_loop", "loop", source="claude", provider="claude",
+                     similar_incidents=read)
+    monkeypatch.setattr(sim.engine.judge, "judge", lambda ctx, *a, **k: answer)
+    sim.now = time.time() - 30
+    sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
+    sim.run(30)
+    c = client(sim, cfg)
+    for body in (c.get("/v1/verdicts").json()["items"], c.get("/v1/agents/beta").json()["verdicts"],
+                 [c.get("/v1/agents/beta").json()["agent"]["last_verdict"]]):
+        verdict = next(v for v in body if v["agent_id"] == "beta")
+        assert (verdict["provider"], verdict["similar_incidents"]) == ("claude", read)
+
+
+class EmptyC3Store:
+    """A store that answers like Supabase: the new columns hold "" and [] for older verdicts."""
+
+    def __init__(self, store):
+        self._store = store
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
+
+    def recent_verdicts(self, limit=20, agent_id=None):
+        rows = self._store.recent_verdicts(limit=limit, agent_id=agent_id)
+        return [{**row, "provider": "", "similar_incidents": []} for row in rows]
+
+
+def test_empty_c3_fields_are_left_out_of_every_answer(looping, cfg):
+    c = TestClient(create_app(EmptyC3Store(looping.store), looping.policy, cfg, "fake", "fallback"))
+    detail = c.get("/v1/agents/beta").json()
+    fleet = c.get("/v1/fleet").json()
+    agents = fleet["agents"] if "agents" in fleet else fleet["items"]
+    rows = c.get("/v1/verdicts").json()["items"] + detail["verdicts"] + [detail["agent"]["last_verdict"]]
+    rows += [a["last_verdict"] for a in agents if a["last_verdict"]]
+    with c.websocket_connect("/v1/stream") as ws:
+        while True:
+            message = ws.receive_json()
+            if message["type"] == "verdict":
+                rows.append(message["data"])
+            if message["type"] == "metric":
+                rows += [a["last_verdict"] for a in message["data"] if a["last_verdict"]]
+                break
+    assert rows and all(not set(C3) & set(row) for row in rows)
+    assert all(row["reason"] for row in rows)   # only the empty C3 fields were removed
+
+
+# ── memory search and recent (read-only, for TM-5) ──────────────────────────
+@pytest.fixture
+def recent_docs(monkeypatch):
+    import telemetry.memory
+
+    calls = []
+
+    def list_recent(limit=20):
+        calls.append(limit)
+        return [match(f"demo:shopbd:{n}").doc for n in range(150)][:limit]
+
+    monkeypatch.setattr(telemetry.memory, "list_recent", list_recent)
+    return calls
+
+
+def test_memory_search_passes_the_text_and_k(sim, cfg, memory):
+    body = client(sim, cfg, memory_enabled=True).get("/v1/memory/search", params={"q": "  orders loop ", "k": 2})
+    body = body.json()
+    assert set(body) == {"q", "k", "enabled", "items"} and (body["q"], body["k"], body["enabled"]) == \
+        ("orders loop", 2, True)
+    assert [i["doc"]["doc_id"] for i in body["items"]] == ["postmortem:77", "demo:shopbd:a"]
+    assert body["items"][0]["postmortem_url"] == "/v1/incidents/77/postmortem"
+    assert memory["calls"] == [{"query": "orders loop", "k": 2, "pattern": None, "exclude": set()}]
+
+
+@pytest.mark.parametrize("q", [None, "", "   ", "x" * 501])
+def test_memory_search_needs_a_short_non_empty_q(sim, cfg, memory, q):
+    params = {} if q is None else {"q": q}
+    response = client(sim, cfg, memory_enabled=True).get("/v1/memory/search", params=params)
+    assert response.status_code == 400 and response.json()["detail"]
+    assert memory["calls"] == []
+
+
+def test_memory_search_limits_k(sim, cfg, memory):
+    c = client(sim, cfg, memory_enabled=True)
+    assert len(c.get("/v1/memory/search?q=" + "x" * 500 + "&k=99").json()["items"]) <= 10
+    assert c.get("/v1/memory/search?q=a+b&k=0").json()["k"] == 1
+
+
+@pytest.mark.parametrize("asked, used", [(None, 20), (0, 1), (-1, 1), (7, 7), (1000, 100)])
+def test_memory_recent_limits_the_limit(sim, cfg, recent_docs, asked, used):
+    path = "/v1/memory/recent" + ("" if asked is None else f"?limit={asked}")
+    body = client(sim, cfg, memory_enabled=True).get(path).json()
+    assert set(body) == {"limit", "enabled", "items"} and (body["limit"], len(body["items"])) == (used, used)
+    assert recent_docs == [used] and "embedding" not in body["items"][0]
+
+
+def test_memory_off_never_reads_the_store(sim, cfg, memory, recent_docs):
+    c = client(sim, cfg, memory_enabled=False)
+    for path in ("/v1/memory/search?q=orders", "/v1/memory/recent"):
+        body = c.get(path).json()
+        assert body["enabled"] is False and body["items"] == [], path
+    assert memory["calls"] == [] and recent_docs == []
+
+
+def test_a_failing_memory_store_gives_empty_items_and_hides_the_error(sim, cfg, monkeypatch, caplog):
+    import telemetry.memory
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("https://db.test/SECRET-PATH FAKEKEY")
+
+    monkeypatch.setattr(telemetry.memory, "search_similar", broken)
+    monkeypatch.setattr(telemetry.memory, "list_recent", broken)
+    c = client(sim, cfg, memory_enabled=True)
+    for path in ("/v1/memory/search?q=orders", "/v1/memory/recent"):
+        response = c.get(path)
+        assert response.status_code == 200 and response.json()["items"] == [], path
+        assert "SECRET-PATH" not in response.text
+    assert "SECRET-PATH" not in caplog.text and "FAKEKEY" not in caplog.text
+
+
+def test_memory_endpoints_read_the_real_sqlite_memory(sim, cfg, monkeypatch):
+    """Fojle's real SqliteMemoryStore with the offline hash embedder: no fakes."""
+    import telemetry.memory as tm
+
+    live = replace(tm.settings, memory_enabled=True, embed_provider="hash")
+    monkeypatch.setattr(tm, "settings", live)
+    store = tm.SqliteMemoryStore(sim.store, tm.Embedder())
+    monkeypatch.setattr(tm, "get_store", lambda: store)
+    for n, day in enumerate(("01", "03", "02")):
+        store.index_doc(MemoryDoc(f"demo:{n}", "incident", "beta", "semantic_loop",
+                                       "orders api returned 500 and the agent retried", "cancel the order",
+                                       "healed", f"2026-12-{day}T00:00:00Z"))
+    c = client(sim, cfg, memory_enabled=True)
+    assert [d["doc_id"] for d in c.get("/v1/memory/recent").json()["items"]] == ["demo:1", "demo:2", "demo:0"]
+    items = c.get("/v1/memory/search", params={"q": "orders api returned 500", "k": 2}).json()["items"]
+    assert len(items) == 2 and items[0]["score"] > 0
+
+
+@pytest.mark.parametrize("path", ["/v1/memory/search?q=orders", "/v1/memory/recent"])
+def test_the_memory_endpoints_need_the_token(sim, cfg, memory, recent_docs, path):
+    c = client(sim, cfg, memory_enabled=True, api_token="right-token")
+    assert c.get(path).status_code == 401
+    assert c.get(path, headers={"X-CS-Token": "wrong"}).status_code == 401
+    assert memory["calls"] == [] and recent_docs == []
+    assert c.get(path, headers={"X-CS-Token": "right-token"}).status_code == 200
+
+
+def test_memory_and_verdict_shapes_match_the_mock(looping, cfg, memory, recent_docs):
+    mock_api.seed()
+    real, mock = client(looping, cfg, memory_enabled=True), TestClient(mock_api.app)
+    for path in ("/v1/memory/search?q=orders+api", "/v1/memory/recent?limit=2"):
+        r, m = real.get(path).json(), mock.get(path).json()
+        assert set(r) == set(m) and r["items"] and m["items"], path
+        assert set(r["items"][0]) == set(m["items"][0]), path
+    real_row = real.get("/v1/verdicts").json()["items"][0]
+    mock_row = mock.get("/v1/verdicts").json()["items"][0]
+    assert set(real_row) | set(C3) == set(mock_row) | set(C3)

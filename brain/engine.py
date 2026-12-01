@@ -370,7 +370,8 @@ class Engine:
         log.warning("Verdict %s: %s (%.0f%%, %s) — %s [%s]", agent_id, v.action, v.confidence * 100, v.pattern,
                     v.reason, v.source)
         row = VerdictRow(agent_id, v.source, v.action, v.confidence, v.pattern,
-                         v.reason, v.suggested_fix, v.latency_ms)
+                         v.reason, v.suggested_fix, v.latency_ms,
+                         provider=v.provider, similar_incidents=v.similar_incidents)   # contract C3
         finding = self.last_finding.get(agent_id)
         atomic = (getattr(self.cfg, "memory_enabled", False) and row.action in ("PAUSE", "KILL")
                   and callable(getattr(self.store, "insert_verdict_with_memory_event", None)))

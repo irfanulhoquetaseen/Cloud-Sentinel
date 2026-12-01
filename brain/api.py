@@ -30,7 +30,8 @@ from brain.policy import Policy
 from brain.policy_reload import PolicyManager
 from brain.policy_schema import validate_yaml as policy_schema_validate
 from shared.config import Settings
-from shared.contracts import (SIMILAR_K_DEFAULT, clamp_k,
+from shared.contracts import (MEMORY_QUERY_MAX_CHARS, MEMORY_RECENT_DEFAULT, MEMORY_RECENT_MAX,
+                              SIMILAR_K_DEFAULT, clamp_k,
                               CONTRACT_VERSION, HEAL_DECISIONS, HEAL_STATUSES,
                               TOOL_DECISIONS, ToolRegistryRow, postmortem_markdown as postmortem_md,
                               security_report_view, security_tool, security_tools_view)
@@ -223,7 +224,7 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
         if view is None:
             raise HTTPException(404, f"agent {agent_id} not found")
         return {"agent": view, "spans": store.recent_spans(minutes=10, agent_id=agent_id)[-50:],
-                "verdicts": store.recent_verdicts(limit=10, agent_id=agent_id), "memory": store.get_memory(agent_id)}
+                "verdicts": service.recent_verdicts(store, 10, agent_id), "memory": store.get_memory(agent_id)}
 
     @app.get("/v1/agents/{agent_id}/nodes", dependencies=[Depends(auth)])
     def nodes(agent_id: str, minutes: float = 10, limit: int = 100) -> dict:
@@ -301,6 +302,19 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
     @app.get("/v1/judge/providers", dependencies=[Depends(auth)])
     def judge_providers() -> dict:
         return brain_similar.providers(cfg, judge)
+
+    @app.get("/v1/memory/search", dependencies=[Depends(auth)])
+    def memory_search(q: str = "", k: int = SIMILAR_K_DEFAULT) -> dict:
+        query = q.strip()
+        if not query:
+            raise HTTPException(400, "q is required")
+        if len(query) > MEMORY_QUERY_MAX_CHARS:
+            raise HTTPException(400, f"q is longer than {MEMORY_QUERY_MAX_CHARS} characters")
+        return brain_similar.search_text(cfg, query, clamp_k(k))
+
+    @app.get("/v1/memory/recent", dependencies=[Depends(auth)])
+    def memory_recent(limit: int = MEMORY_RECENT_DEFAULT) -> dict:
+        return brain_similar.recent(cfg, clamp_k(limit, MEMORY_RECENT_DEFAULT, MEMORY_RECENT_MAX))
 
     @app.get("/v1/alerts/config", dependencies=[Depends(auth)])
     def get_alert_config() -> dict:
@@ -418,7 +432,7 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
 
     @app.get("/v1/verdicts", dependencies=[Depends(auth)])
     def verdicts(limit: int = 20) -> dict:
-        return {"items": store.recent_verdicts(limit=clamp_limit(limit))}
+        return {"items": service.recent_verdicts(store, clamp_limit(limit))}
 
     @app.get("/v1/actions", dependencies=[Depends(auth)])
     def actions(limit: int = 50) -> dict:
@@ -658,7 +672,7 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
             await ws.close(code=4401)
             return
         seen: dict[str, int] = {"action": 0, "verdict": 0, "alert": 0, "tool_call": 0}
-        sources = {"action": lambda: store.recent_actions(20), "verdict": lambda: store.recent_verdicts(20),
+        sources = {"action": lambda: store.recent_actions(20), "verdict": lambda: service.recent_verdicts(store, 20),
                    "alert": lambda: store.recent_alerts(20), "tool_call": lambda: store.list_tool_calls(limit=20)}
         try:
             while True:

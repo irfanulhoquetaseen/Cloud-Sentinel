@@ -8,6 +8,7 @@ items.
 """
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import replace
 from typing import Optional
@@ -19,7 +20,10 @@ from brain.memory_hint import find_similar
 from brain.policy import Policy
 from brain.state import LOOP_WINDOW, AgentWindow
 from shared.config import Settings
-from shared.contracts import JUDGE_PROVIDERS, judge_provider, judge_providers_view, similar_item, similar_view
+from shared.contracts import (JUDGE_PROVIDERS, judge_provider, judge_providers_view, memory_doc_view,
+                              memory_recent_view, memory_search_view, similar_item, similar_view)
+
+log = logging.getLogger("brain.similar")
 
 _SPAN_FETCH_LIMIT = 20_000
 # an incident can be stored as several post-mortem chunks: "postmortem:42#0", "#1", ...
@@ -131,6 +135,32 @@ def for_incident(store, cfg: Settings, incident_id: int, k: int, search=None) ->
     if cfg.memory_enabled:
         items = _items(incident_context(store, report), cfg, k, own_doc_ids(report), search)
     return similar_view(items, k, cfg.memory_enabled, incident_id=incident_id)
+
+
+def search_text(cfg: Settings, q: str, k: int, search=None) -> dict:
+    """GET /v1/memory/search: free text, no pattern filter. A failed search gives no items."""
+    items = []
+    if cfg.memory_enabled:
+        try:
+            if search is None:
+                from telemetry.memory import search_similar as search
+            items = [similar_item(m.doc, m.score, m.vector_score, m.keyword_score) for m in search(q, k)]
+        except Exception as exc:   # the type only: a store error can quote its URL or the query
+            log.warning("memory search failed: %s", type(exc).__name__)
+    return memory_search_view(q, k, cfg.memory_enabled, items)
+
+
+def recent(cfg: Settings, limit: int, lister=None) -> dict:
+    """GET /v1/memory/recent: the newest memory docs, newest first (the store orders them)."""
+    docs = []
+    if cfg.memory_enabled:
+        try:
+            if lister is None:
+                from telemetry.memory import list_recent as lister
+            docs = [memory_doc_view(d) for d in lister(limit)]
+        except Exception as exc:
+            log.warning("listing memory docs failed: %s", type(exc).__name__)
+    return memory_recent_view(limit, cfg.memory_enabled, docs)
 
 
 def providers(cfg: Settings, active: str) -> dict:
