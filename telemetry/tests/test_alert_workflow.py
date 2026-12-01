@@ -18,6 +18,13 @@ def test_workflow_is_inactive_and_wires_signature_before_slack():
     assert workflow["connections"]["Verify signature"]["main"][0][0]["node"] == "Valid signature"
     assert "credentials" not in nodes["Critical Slack"]
     assert "credentials" not in nodes["Warning Slack"]
+    email = nodes["Optional email"]
+    assert email["disabled"] is True and "credentials" not in email
+    assert email["type"] == "n8n-nodes-base.emailSend"
+    assert email["onError"] == "continueRegularOutput"
+    severity = workflow["connections"]["Critical severity"]["main"]
+    assert all("Optional email" in {node["node"] for node in branch} for branch in severity)
+    assert {node["node"] for node in workflow["connections"]["Valid signature"]["main"][1]} == {"Rejected"}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is needed to check workflow JavaScript")

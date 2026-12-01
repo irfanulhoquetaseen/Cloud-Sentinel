@@ -29,8 +29,7 @@ thread during matrix construction.
 python -m pytest -q telemetry/tests/test_memory_search.py telemetry/tests/test_memory_embed.py
 ```
 
-Follow-up work includes ranked keyword retrieval, stopword filtering, RRF,
-contextual chunks, labelled retrieval evaluation and staging SQL/index verification.
+The following section records the subsequent FJ-2 evaluation.
 
 ## FJ-2 retrieval evaluation
 
@@ -51,4 +50,5 @@ retrieved candidate incidents, while hit@3 checks the first three.
 
 These results measure the local SQLite implementation and this dataset. The
 hybrid variants did not improve over keyword-only on these metrics. Supabase
-staging validation of migration 0005 and retrieval remains pending.
+staging SQL and HTTP verification used isolated synthetic fixtures in PRs #24 and
+#25; it did not repeat this 70-incident accuracy evaluation on Supabase.
