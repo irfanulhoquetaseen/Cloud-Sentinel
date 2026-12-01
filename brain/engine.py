@@ -28,7 +28,7 @@ from brain.policy import Policy
 from brain.policy_reload import PolicyManager
 from brain.sharding import Shard
 from brain.state import AgentWindow, Snapshot
-from brain import verdict_span
+from brain import alert_hooks, verdict_span
 from brain.write_batch import WriteBatch
 from shared.config import Settings
 from shared.contracts import (ActionRow, AgentRow, AlertRow, Executor, MetricRow, RuntimeInfo, VerdictRow,
@@ -456,6 +456,7 @@ class Engine:
             return
         self.last_autoheal[agent_id] = now
         self._audit(agent_id, "AUTO_HEAL", "brain:autoheal", f"auto-heal: {v.reason or 'patch applied'}")
+        alert_hooks.notify("agent.healed", agent_id, "warn", v.reason or "auto-heal applied", config=self.cfg)
         # a second trip from now on pauses instead of killing — the patch gets one chance
         br.pause_on_trip = True
         log.warning("auto-healed %s: %s", agent_id, patch.to_json())
@@ -529,11 +530,13 @@ class Engine:
             self._audit(agent_id, "WARN", e.actor, e.reason)
             return
         result = "dry run"
+        applied = False
         no_container = self.runtime_ids is not None and agent_id not in self.runtime_ids
         if no_container and not self.dry_run:
             # e.g. a LangGraph/CrewAI process or any external OTel agent: the SDK enforces the state
             # (tool gate denies everything, wait_if_paused() blocks between nodes / LLM calls)
             result = "no container: enforced by the SDK (tool gate + pause check)"
+            applied = True
         elif not self.dry_run:
             fn = {"PAUSE": self.executor.pause, "KILL": self.executor.kill, "RESUME": self.executor.resume,
                   "RESTART": self.executor.restart}[e.action]
@@ -551,6 +554,7 @@ class Engine:
                                                  f"{e.action} raised: {result}"))
             else:
                 result = res.message
+                applied = res.ok
                 if not res.ok:
                     log.error("%s %s failed: %s", e.action, agent_id, res.message)
                     self.store.insert_alert(AlertRow(agent_id, "critical", "executor_failed",
@@ -561,6 +565,9 @@ class Engine:
             self.last_rules.pop(agent_id, None)
         log.critical("%s %s by %s — %s (%s)", e.action, agent_id, e.actor, e.reason, result)
         self._audit(agent_id, e.action, e.actor, e.reason, usd_saved=saved_usd, tokens_saved=saved_tok)
+        if applied and e.action in ("PAUSE", "KILL"):
+            alert_hooks.notify("agent.paused" if e.action == "PAUSE" else "agent.killed",
+                               agent_id, "critical", e.reason, saved_usd, config=self.cfg)
 
     # ── the audit chain (B7) ─────────────────────────────────────────────────
     def _audit(self, agent_id: str, action: str, actor: str, reason: str,
@@ -638,6 +645,7 @@ class Engine:
 
     def _alert(self, agent_id: str, f: Finding, critical: bool) -> None:
         self.store.insert_alert(AlertRow(agent_id, "critical" if critical else "warning", ",".join(f.rules), f.text))
+        alert_hooks.notify("incident.opened", agent_id, "critical" if critical else "warn", f.text, config=self.cfg)
 
     # ── the verdict on the agent's trace (A15) ────────────────────────────────
     def _emit_verdict(self, agent_id: str, action: str, source: str, confidence: float,

@@ -31,9 +31,12 @@ def test_fake_brain_seeds_enabled_memory_only(tmp_path, enabled, expected):
                 if enabled == "true" and count == expected:
                     break
                 if enabled == "false":
-                    with sqlite3.connect(path, timeout=1) as conn:
-                        if conn.execute("select count(*) from agents").fetchone()[0] > 0:
-                            break
+                    try:
+                        with sqlite3.connect(path, timeout=1) as conn:
+                            if conn.execute("select count(*) from agents").fetchone()[0] > 0:
+                                break
+                    except sqlite3.OperationalError:
+                        continue  # The database file can exist before schema initialization finishes.
             time.sleep(0.1)
         if enabled == "true":
             assert count == expected

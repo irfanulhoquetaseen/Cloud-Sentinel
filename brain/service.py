@@ -11,6 +11,7 @@ from collections import defaultdict
 from typing import Optional
 
 from brain.policy import Policy
+from brain import alert_hooks
 from shared.contracts import (COMMAND_TYPES, ROGUE_KINDS, ActionRow, AlertRow, CommandRow, ToolCallRow,
                               agent_view, load_json)
 
@@ -338,6 +339,8 @@ def request_tool_call(store, policy: Policy, agent_id: str, tool_name: str, args
     call_id = store.insert_tool_call(ToolCallRow(agent_id, tool_name, stored_args or {}, decision,
                                                  stored_args if decision == "allow" else {},
                                                  "policy" if decision != "pending" else "", reason, value))
+    if decision == "pending":
+        alert_hooks.notify("tool.held", agent_id, "warn", f"{tool_name}: {reason}")
     if decision == "deny":
         _record(store, agent_id, "TOOL_DENY", "policy", f"{tool_name}: {reason}",
                 enabled=audit_enabled, usd_saved=value)
@@ -470,7 +473,10 @@ def decide_heal_proposal(store, proposal_id: int, decision: str, requested_by: s
         raise ApiError(400, "requested_by must be one of human, mcp")
     actor = "mcp" if requested_by == "mcp" else "human"
     try:
-        return decide_heal(store, proposal_id, decision, actor, reason, audit_enabled)
+        result = decide_heal(store, proposal_id, decision, actor, reason, audit_enabled)
+        if result["status"] == "applied" and result["kind"] == "memory_patch":
+            alert_hooks.notify("agent.healed", result["agent_id"], "warn", reason or "heal applied")
+        return result
     except LookupError as exc:
         raise ApiError(404, str(exc))
     except ValueError as exc:
