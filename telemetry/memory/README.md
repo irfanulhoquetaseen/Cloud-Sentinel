@@ -11,6 +11,18 @@ matches. Both functions reuse the application's shared store. Indexing and
 retrieval run only when called. Re-index a document with the same ID to replace
 its content and keyword entry.
 
+### Import incident history
+
+Run `python -m telemetry.memory.importer telemetry/memory/examples/incident-history.sample.csv`
+with `CS_MEMORY_ENABLED=true` to import the 20 fictional ShopBD examples. CSV
+and JSONL files must be UTF-8 and include `agent_id`, `pattern`, `symptoms`,
+`root_cause`, `fix`, `outcome`, and timezone-aware ISO 8601 `created_at`.
+Outcomes are healed, killed, approved, denied, failed, unresolved, unknown, or
+mitigated. Imports are limited to 5 MiB and 10,000 rows. Results contain
+`imported`, `skipped`, and line-numbered `errors`; normalized identical rows use
+a stable content hash so repeated imports do not duplicate documents. Failures
+can be retried without reimporting already indexed records.
+
 ### Background event indexing
 
 `telemetry.memory.on_event(event)` queues completed events when memory is
