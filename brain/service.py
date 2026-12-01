@@ -17,6 +17,8 @@ from shared.contracts import (COMMAND_TYPES, ROGUE_KINDS, ActionRow, AlertRow, C
 
 log = logging.getLogger("brain.service")
 
+_C3_FIELDS = ("provider", "similar_incidents")
+
 
 class ApiError(Exception):
     def __init__(self, status: int, detail: str):
@@ -388,10 +390,19 @@ def _latest_by_agent(rows: list[dict]) -> dict[str, dict]:
     return latest
 
 
+def recent_verdicts(store, limit: int = 20, agent_id: Optional[str] = None) -> list[dict]:
+    """
+    The verdicts as the API answers them (contract C3): an empty `provider` or `similar_incidents`
+    is left out. LocalStore already does that; a Supabase row has "" and [] in those columns.
+    """
+    rows = store.recent_verdicts(limit=limit, agent_id=agent_id)
+    return [{k: v for k, v in row.items() if v or k not in _C3_FIELDS} for row in rows]
+
+
 def fleet_view(store) -> list[dict]:
     metrics = _latest_by_agent(store.recent_metrics(minutes=1))
     verdicts: dict[str, dict] = {}
-    for v in store.recent_verdicts(limit=50):  # newest first
+    for v in recent_verdicts(store, limit=50):  # newest first
         verdicts.setdefault(v["agent_id"], v)
     return [agent_view(a, metrics.get(a["agent_id"]), verdicts.get(a["agent_id"])) for a in store.list_agents()]
 
