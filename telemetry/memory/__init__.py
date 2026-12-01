@@ -6,7 +6,7 @@ import numpy as np
 from shared import store as shared_store
 from shared.config import settings
 from .embed import Embedder, MemoryUnavailable, tokens
-from .ranking import keyword_terms, rank_scores
+from .ranking import CANDIDATES, keyword_terms, rank_scores
 
 
 @dataclass
@@ -116,10 +116,12 @@ class SqliteMemoryStore:
             vectors.append(stored)
         similarities = np.clip(np.stack(vectors) @ vector, -1., 1.)
         minimum = getattr(settings, "memory_min_score", 0.15)
+        min_vector = getattr(settings, "memory_min_vector_score", 0.15)
         ranked = rank_scores([row["doc_id"] for row in rows], similarities.tolist(),
                              [row["keyword_rank"] for row in rows], mode)
         return [_match(rows[index], float(similarities[index]), keyword, score)
-                for index, score, keyword in ranked if score >= minimum][:k]
+                for index, score, keyword in ranked
+                if score >= minimum and float(similarities[index]) >= min_vector][:k]
 
 
 class SupabaseMemoryStore:
@@ -154,13 +156,15 @@ class SupabaseMemoryStore:
             return []
         vector = self.embedder.vector(query)
         rows = self.client.rpc("search_memory_docs_hybrid", {
-            "q_vec": vector.tolist(), "q_terms": sorted(set(terms)), "q_k": k,
+            "q_vec": vector.tolist(), "q_terms": sorted(set(terms)), "q_k": 2 * CANDIDATES,
             "q_pattern": pattern, "q_exclude": sorted(exclude_doc_ids or ()),
             "q_provider": self.embedder.provider, "q_model": self.embedder.model,
         }).execute().data
         matches = [_match(row, row["vector_score"], row["keyword_score"], row["score"]) for row in rows]
         minimum = getattr(settings, "memory_min_score", 0.15)
-        return [match for match in matches if match.score >= minimum]
+        min_vector = getattr(settings, "memory_min_vector_score", 0.15)
+        return [match for match in matches
+                if match.score >= minimum and match.vector_score >= min_vector][:k]
 
 
 @lru_cache(maxsize=1)

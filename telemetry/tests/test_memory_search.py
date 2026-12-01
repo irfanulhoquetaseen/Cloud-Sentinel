@@ -76,8 +76,8 @@ def test_search_contract(store):
     store.index_doc(LOOP)
     assert store.search_similar(LOOP.text)[0].doc == LOOP
     assert store.search_similar(QUERY, 1)[0].doc == LOOP
-    assert [m.doc for m in store.search_similar(QUERY, pattern="token_bomb")] == [COST]
-    assert [m.doc for m in store.search_similar(QUERY, exclude_doc_ids={LOOP.doc_id})] == [COST]
+    assert [m.doc for m in store.search_similar(COST.text, pattern="token_bomb")] == [COST]
+    assert store.search_similar(QUERY, exclude_doc_ids={LOOP.doc_id}) == []
     assert store.search_similar("", 0) == []
     store.index_doc(replace(LOOP, text="storage quota"))
     assert store.search_similar("storage quota")[0].doc.text == "storage quota"
@@ -173,6 +173,41 @@ def test_configured_minimum_score(store, monkeypatch):
     assert store.search_similar(LOOP.text)[0].score == 1.0
 
 
+def test_similarity_gate_filters_before_limit_and_preserves_rrf(store, monkeypatch):
+    query = "retry"
+    weak = replace(LOOP, text="retry weak")
+    strong = replace(COST, text="separate relevant")
+    vectors = {query: [1, 0], weak.text: [0.1, 0.9949874], strong.text: [0.8, 0.6]}
+    monkeypatch.setattr(Embedder, "vector", lambda self, text: np.array(vectors[text], dtype="<f4"))
+    store.index_doc(weak)
+    store.index_doc(strong)
+
+    # The weak keyword+vector hit ranks above the stronger vector-only hit.
+    # It must not consume k before the similarity gate is applied.
+    matches = store.search_similar(query, k=1)
+    assert [m.doc for m in matches] == [strong]
+    assert matches[0].vector_score == pytest.approx(0.8)
+    assert matches[0].score == pytest.approx(0.5)
+
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_min_vector_score=0.0))
+    assert store.search_similar(query, k=1)[0].doc == weak
+
+
+def test_similarity_gate_rejects_unrelated_and_handles_boundary(store, monkeypatch):
+    query = "retry"
+    weak = replace(LOOP, text="retry low")
+    boundary = replace(COST, text="retry boundary")
+    vectors = {query: [1, 0], weak.text: [0.0, 1], boundary.text: [0.5, 0.8660254]}
+    monkeypatch.setattr(Embedder, "vector", lambda self, text: np.array(vectors[text], dtype="<f4"))
+    store.index_doc(weak)
+    assert store.search_similar(query) == []
+    store.index_doc(boundary)
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_min_vector_score=0.5))
+    assert [m.doc for m in store.search_similar(query)] == [boundary]
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_min_vector_score=0.0))
+    assert {m.doc.doc_id for m in store.search_similar(query)} == {weak.doc_id, boundary.doc_id}
+
+
 def test_sqlite_scoring_releases_store_lock(tmp_path, monkeypatch):
     backend = LocalStore(str(tmp_path / "lock.db"))
     original_stack = np.stack
@@ -228,7 +263,8 @@ def test_dimension_error_identifies_document(tmp_path, monkeypatch):
 
 
 def test_public_search_uses_configured_limit_and_explicit_override(store, monkeypatch):
-    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_enabled=True, memory_k=1))
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_enabled=True, memory_k=1,
+                                                           memory_min_vector_score=0.0))
     monkeypatch.setattr(memory, "get_store", lambda: store)
     for doc in (COST, LOOP):
         memory.index_doc(doc)
