@@ -78,14 +78,17 @@ create table if not exists alerts (
 create table if not exists verdicts (
     id            bigint generated always as identity primary key,
     agent_id      text not null,
-    source        text not null,       -- claude | gemini | fallback
+    source        text not null,       -- claude | gemini | ollama | openai_compat | fallback
     action        text not null,       -- KILL | PAUSE | WARN | IGNORE
     confidence    real not null,
     pattern       text not null,
     reason        text not null,
     suggested_fix text not null default '',
     latency_ms    real not null default 0,
-    created_at    timestamptz not null default now()
+    created_at    timestamptz not null default now(),
+    -- contract v3 (C3). An existing Supabase project needs the matching migration (Fojle, 0007).
+    provider          text not null default '',      -- the judge provider that was asked
+    similar_incidents text not null default '[]'     -- JSON: [{doc_id, score, fix}]
 );
 
 create table if not exists actions (

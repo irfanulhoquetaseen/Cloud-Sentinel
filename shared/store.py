@@ -24,7 +24,8 @@ from shared.contracts import (ActionRow, AgentRow, AlertRow, AuditRow, CommandRo
 
 TABLES = ("agents", "spans", "agent_metrics", "alerts", "verdicts", "actions", "commands",
           "agent_memory", "tool_calls", "heal_proposals", "audit_log", "tool_registry")
-JSON_COLUMNS = ("tool_args", "params", "content", "args", "final_args", "detail", "patch", "baseline")
+JSON_COLUMNS = ("tool_args", "params", "content", "args", "final_args", "detail", "patch", "baseline",
+                "similar_incidents")
 
 
 def _since_iso(minutes: float) -> str:
@@ -38,6 +39,17 @@ def decode(row: dict) -> dict:
             row[col] = load_json(row[col])
     return row
 
+
+
+def _without_empty_c3(rows: list[dict]) -> list[dict]:
+    """Contract v3 (C3): an empty `provider` or `similar_incidents` is left out of a verdict, as on
+    the way in (`VerdictRow.to_row`), so both stores answer the same before and after the columns exist."""
+    for row in rows:
+        if not row.get("provider"):
+            row.pop("provider", None)
+        if not row.get("similar_incidents"):
+            row.pop("similar_incidents", None)
+    return rows
 
 class Store(Protocol):
     # writes
@@ -126,7 +138,8 @@ class LocalStore:
         created_at text);
     create table if not exists verdicts (
         id integer primary key autoincrement, agent_id text, source text, action text,
-        confidence real, pattern text, reason text, suggested_fix text, latency_ms real, created_at text);
+        confidence real, pattern text, reason text, suggested_fix text, latency_ms real, created_at text,
+        provider text not null default '', similar_incidents text not null default '[]');
     create table if not exists actions (
         id integer primary key autoincrement, agent_id text, action text, actor text, reason text,
         usd_saved_estimate real, tokens_saved_estimate integer, created_at text);
@@ -221,6 +234,13 @@ class LocalStore:
         if "baseline" not in agent_cols:
             self._conn.execute("alter table agents add column baseline text not null default '{}'")
             self._conn.commit()
+        # contract v3 (C3): the verdict's judge provider and the similar incidents it read
+        verdict_cols = {r[1] for r in self._conn.execute("pragma table_info(verdicts)")}
+        if "provider" not in verdict_cols:
+            self._conn.execute("alter table verdicts add column provider text not null default ''")
+        if "similar_incidents" not in verdict_cols:
+            self._conn.execute("alter table verdicts add column similar_incidents text not null default '[]'")
+        self._conn.commit()
 
     def insert_spans(self, rows: list[SpanRow]) -> None:
         if not rows:
@@ -393,9 +413,9 @@ class LocalStore:
 
     def recent_verdicts(self, limit: int = 20, agent_id: Optional[str] = None) -> list[dict]:
         if agent_id:
-            return self._select("select * from verdicts where agent_id=? order by id desc limit ?",
-                                (agent_id, limit))
-        return self._select("select * from verdicts order by id desc limit ?", (limit,))
+            return _without_empty_c3(self._select(
+                "select * from verdicts where agent_id=? order by id desc limit ?", (agent_id, limit)))
+        return _without_empty_c3(self._select("select * from verdicts order by id desc limit ?", (limit,)))
 
     def recent_actions(self, limit: int = 50) -> list[dict]:
         return self._select("select * from actions order by id desc limit ?", (limit,))
