@@ -290,6 +290,45 @@ def test_read_only_mode_hides_the_write_tools(cs):
         sorted(cs.READ_ONLY_TOOLS)
 
 
+@pytest.mark.parametrize("readonly", [True, False])
+def test_the_server_lists_write_tools_only_when_it_may_write(cs, monkeypatch, readonly):
+    """The list a client really gets, not only the helper: read-only mode leaves the writes out."""
+    monkeypatch.setattr(cs.settings, "readonly", readonly, raising=False)
+    listed = {t.name for t in asyncio.run(cs.mcp.list_tools())}
+    expected = cs.READ_ONLY_TOOLS if readonly else cs.READ_ONLY_TOOLS | cs.DESTRUCTIVE_TOOLS
+    assert listed == expected and len(listed) == (11 if readonly else 18)
+
+
+@pytest.mark.parametrize("flag, env_value", [(["--readonly"], ""), ([], "true"), ([], "")])
+def test_a_real_stdio_client_sees_the_read_only_list(cs, flag, env_value):
+    """The --readonly flag and CS_MCP_READONLY, through a real MCP client. No API is needed."""
+    import os
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    readonly = bool(flag or env_value)
+    repo = Path(__file__).resolve().parents[2]
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "brain.mcp_server", "--api-url", "http://127.0.0.1:9", *flag],
+        cwd=str(repo), env={**os.environ, "CS_MCP_READONLY": env_value})
+
+    async def probe():
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                names = {t.name for t in (await session.list_tools()).tools}
+                if not readonly:
+                    return names, None
+                return names, await session.call_tool("pause_agent", {"agent_id": "alpha", "reason": "no"})
+
+    names, refused = asyncio.run(asyncio.wait_for(probe(), timeout=90))
+    assert len(names) == (11 if readonly else 18) and ("pause_agent" in names) is not readonly
+    assert "find_similar_incidents" in names
+    if readonly:   # hidden, and still refused when it is called anyway
+        assert refused.is_error and "read-only" in "".join(getattr(c, "text", "") for c in refused.content)
+
+
 def test_read_only_mode_refuses_a_write(cs, mock_api_client, monkeypatch, sdk_tool_error):
     monkeypatch.setattr(cs.settings, "readonly", True, raising=False)
     with pytest.raises(sdk_tool_error, match="read-only"):

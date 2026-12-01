@@ -33,7 +33,7 @@ from .client import ApiClient
 from .config import McpSettings, load_settings
 from .hardening import (RateLimiter, ToolError, check_agent_id, check_choice, check_content,
                         check_k, check_number, check_positive_id, check_query, check_reason,
-                        check_yaml)
+                        check_yaml, tool_is_allowed)
 
 SAFE = ToolAnnotations(read_only_hint=True, destructive_hint=False)
 DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True)
@@ -54,7 +54,19 @@ settings: McpSettings = load_settings()
 client = ApiClient(settings.api_url, settings.api_token)
 limiter = RateLimiter(limit=settings.rate_limit_per_min)
 
-mcp = MCPServer("cloudsentinel", instructions=(
+
+class _Server(MCPServer):
+    async def list_tools(self):
+        """
+        With read-only mode on, the write tools are not listed at all (CONTRACTS §7). Checked on
+        every call, because --readonly is read after the tools are registered. A client that calls
+        a hidden tool anyway is still refused by _guard_write.
+        """
+        return [tool for tool in await super().list_tools()
+                if tool_is_allowed(tool.name, settings.readonly, DESTRUCTIVE_TOOLS)]
+
+
+mcp = _Server("cloudsentinel", instructions=(
     "CloudSentinel is a circuit breaker for AI agents. Use list_agents first. Prefer pause_agent over "
     "kill_agent: a paused agent keeps its state and can be healed with edit_memory and resumed. "
     "Always give a short reason; it is written to the audit log."))

@@ -131,7 +131,7 @@ def test_find_similar_incidents_refuses_bad_arguments_before_calling_the_api(fak
 
 def test_find_similar_incidents_is_listed_and_works_in_read_only_mode(fake_api, monkeypatch):
     from cloudsentinel_mcp import server
-    from cloudsentinel_mcp.hardening import RateLimiter, read_only_tools
+    from cloudsentinel_mcp.hardening import RateLimiter
 
     monkeypatch.setattr(server.settings, "readonly", True)
     limiter = RateLimiter(limit=1)
@@ -139,7 +139,7 @@ def test_find_similar_incidents_is_listed_and_works_in_read_only_mode(fake_api, 
     tools = {t.name: t for t in asyncio.run(m.mcp.list_tools())}
     tool = tools["find_similar_incidents"]
     assert tool.annotations.read_only_hint and not tool.annotations.destructive_hint
-    assert "find_similar_incidents" in read_only_tools(tools, m.DESTRUCTIVE_TOOLS)
+    assert set(tools) == m.READ_ONLY_TOOLS   # the write tools are not listed
     assert set(tool.input_schema["properties"]) == {"agent_id", "text", "k"}
     for _ in range(3):   # a read: it spends nothing of the destructive-call limit
         asyncio.run(m.mcp.call_tool("find_similar_incidents", {"text": "orders loop"}))
