@@ -208,6 +208,24 @@ def test_similarity_gate_rejects_unrelated_and_handles_boundary(store, monkeypat
     assert {m.doc.doc_id for m in store.search_similar(query)} == {weak.doc_id, boundary.doc_id}
 
 
+def test_staging_parity_fixture(store, monkeypatch):
+    """Use the same data and expected results as staging_memory_parity.sql."""
+    weak = replace(LOOP, doc_id="staging-parity:weak:dc468", pattern="parity", text="retry weak")
+    strong = replace(LOOP, doc_id="staging-parity:strong:dc468", pattern="parity", text="separate relevant")
+    vectors = {"retry": [1, 0], weak.text: [0.1, 0.9949874], strong.text: [0.8, 0.6]}
+    monkeypatch.setattr(Embedder, "vector", lambda self, text: np.array(vectors[text], dtype="<f4"))
+    for doc in (weak, strong):
+        store.index_doc(doc)
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_min_vector_score=0.0))
+    assert store.search_similar("retry", k=1, pattern="parity")[0].doc == weak
+    monkeypatch.setattr(memory, "settings", SimpleNamespace(memory_min_vector_score=0.15))
+    result = store.search_similar("retry", k=1, pattern="parity")
+    assert [item.doc for item in result] == [strong]
+    assert (result[0].score, result[0].vector_score) == pytest.approx((0.5, 0.8))
+    assert store.search_similar("retry", pattern="different-pattern") == []
+    assert store.search_similar("retry", pattern="parity", exclude_doc_ids={weak.doc_id, strong.doc_id}) == []
+
+
 def test_sqlite_scoring_releases_store_lock(tmp_path, monkeypatch):
     backend = LocalStore(str(tmp_path / "lock.db"))
     original_stack = np.stack

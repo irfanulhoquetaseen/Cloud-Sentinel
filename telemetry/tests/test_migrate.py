@@ -41,7 +41,8 @@ class FakeDB:
         return _Table(self)
 
 
-KNOWN = ["0001_init", "0002_spans_detail", "0003_realtime", "0004_memory_docs", "0005_memory_hybrid"]
+KNOWN = ["0001_init", "0002_spans_detail", "0003_realtime", "0004_memory_docs", "0005_memory_hybrid",
+         "0006_memory_search_path"]
 
 
 def test_versions_are_the_sql_file_names_in_order(tmp_path):

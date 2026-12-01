@@ -94,10 +94,25 @@ or `Embedder("gemini", "gemini-embedding-001")` can also be injected into either
 backend. Ollama needs the selected model installed locally. Gemini uses the
 existing Gemini API key. See the [Gemini embeddings API](https://ai.google.dev/api/embeddings).
 
-For staging, enable pgvector, apply `telemetry/db/migrations/0004_memory_docs.sql`
-and `0005_memory_hybrid.sql` in order,
+For staging, enable pgvector, apply `telemetry/db/migrations/0004_memory_docs.sql`,
+`0005_memory_hybrid.sql` and `0006_memory_search_path.sql` in order,
 and configure the existing server-side Supabase store. The migration enables
 row-level security and restricts the search RPC to the service role. Run the
 same index/search calls on staging to verify the migration, extension search
 path and service-role permissions. The offline fake-client tests exercise the
 RPC contract. They do not execute PostgreSQL.
+
+### Staging parity check
+
+Run `telemetry/tests/staging_memory_parity.sql` in the staging SQL editor after
+the migrations. It inserts isolated synthetic rows inside a transaction, checks
+the actual hybrid RPC as `service_role`, tests pattern/exclusion and the
+similarity gate, and rolls back. A collision with an existing fixture ID fails
+instead of replacing data. Confirm no `staging-parity-dc468` provider rows
+remain afterward. From the repository root run
+`python -m pytest -q telemetry/tests/test_memory_search.py -k staging_parity_fixture`
+to check the same ranking and threshold outcomes in SQLite and the fake client.
+The SQL exercises PostgreSQL privileges and the RPC directly; it does not test
+the HTTP Data API or claim keyword-score parity across different search engines.
+RLS has no public policies on `memory_docs`: server-side service-role access is
+intentional, while anonymous and authenticated callers cannot execute the RPC.
