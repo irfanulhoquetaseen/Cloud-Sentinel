@@ -27,6 +27,7 @@ import time
 from datetime import datetime
 from typing import Optional
 
+from brain import memory_hooks
 from shared.contracts import (POSTMORTEM_SAVING_ACTIONS, postmortem_event,
                               postmortem_report, postmortem_root_cause)
 
@@ -192,7 +193,7 @@ def build_postmortem(store, incident_id: int, now: Optional[float] = None) -> Op
     saved_usd, saved_tokens = _saved_money(actions)
     spend_usd = _spend_of(store, agent_id)
 
-    return postmortem_report(
+    report = postmortem_report(
         int(alert.get("id") or 0), agent_id,
         postmortem_root_cause(rule, pattern, reason, detector=detector),
         timeline, evidence,
@@ -201,6 +202,8 @@ def build_postmortem(store, incident_id: int, now: Optional[float] = None) -> Op
          "detected_at": alert_ts or None, "healed_at": healed_at},
         resolution=_resolution(actions, agent_id),
     )
+    memory_hooks.postmortem(report)
+    return report
 
 
 def _seconds(delta) -> Optional[float]:

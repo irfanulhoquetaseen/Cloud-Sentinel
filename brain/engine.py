@@ -28,7 +28,7 @@ from brain.policy import Policy
 from brain.policy_reload import PolicyManager
 from brain.sharding import Shard
 from brain.state import AgentWindow, Snapshot
-from brain import alert_hooks, verdict_span
+from brain import alert_hooks, memory_hooks, verdict_span
 from brain.write_batch import WriteBatch
 from shared.config import Settings
 from shared.contracts import (ActionRow, AgentRow, AlertRow, Executor, MetricRow, RuntimeInfo, VerdictRow,
@@ -369,8 +369,11 @@ class Engine:
             return
         log.warning("Verdict %s: %s (%.0f%%, %s) — %s [%s]", agent_id, v.action, v.confidence * 100, v.pattern,
                     v.reason, v.source)
-        verdict_id = self.store.insert_verdict(VerdictRow(agent_id, v.source, v.action, v.confidence, v.pattern,
-                                                          v.reason, v.suggested_fix, v.latency_ms))
+        row = VerdictRow(agent_id, v.source, v.action, v.confidence, v.pattern,
+                         v.reason, v.suggested_fix, v.latency_ms)
+        verdict_id = self.store.insert_verdict(row)
+        finding = self.last_finding.get(agent_id)
+        memory_hooks.verdict(verdict_id, row, finding.text if finding else "", config=self.cfg)
         self._emit_verdict(agent_id, v.action, v.source, v.confidence, v.reason, snap)
         effect = br.on_verdict(v.action, v.confidence, v.source, v.reason)
         if effect:
@@ -455,6 +458,7 @@ class Engine:
                          reason=f"the patch could not be written: {exc}")
             return
         self.last_autoheal[agent_id] = now
+        memory_hooks.healed(verdict_id, patch.to_json(), config=self.cfg)
         self._audit(agent_id, "AUTO_HEAL", "brain:autoheal", f"auto-heal: {v.reason or 'patch applied'}")
         alert_hooks.notify("agent.healed", agent_id, "warn", v.reason or "auto-heal applied", config=self.cfg)
         # a second trip from now on pauses instead of killing — the patch gets one chance
