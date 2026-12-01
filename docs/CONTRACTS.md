@@ -1042,3 +1042,11 @@ Fojle owns the emitter and the n8n receiver. Tamjid calls the emitter from the e
 ```
 
 Use `warn` or `critical` for severity. Put the HMAC-SHA256 signature in the `X-CS-Signature` header, as specified by FJ-6. The sender signs the transmitted JSON body with `CS_WEBHOOK_SECRET` and the receiver verifies those raw bytes before processing the event. Agree on the header value encoding in the implementation PR. The emitter runs in the background with a 3-second request timeout and at most one retry. It keeps delivery failures out of the engine tick.
+
+Shared configuration provides `CS_ALERTS_ENABLED=false` (`alerts_enabled`),
+`CS_WEBHOOK_URL` (`webhook_url`), `CS_WEBHOOK_SECRET` (`webhook_secret`) and
+`CS_ALERT_MIN_SEVERITY=warn` (`alert_min_severity`). Empty URL or secret leaves
+delivery unavailable. The implementation uses lowercase hexadecimal HMAC-SHA256
+over the exact UTF-8 JSON bytes. The receiver checks the signature before using
+the payload. The emitter accepts `warn` and `critical` severities and filters
+below the configured minimum.

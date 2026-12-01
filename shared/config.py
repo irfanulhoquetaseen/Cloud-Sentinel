@@ -231,6 +231,10 @@ class Settings:
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
     embed_timeout_seconds: float = 5.0
+    alerts_enabled: bool = False
+    webhook_url: str = ""
+    webhook_secret: str = ""
+    alert_min_severity: str = "warn"
 
     @property
     def use_supabase(self) -> bool:
@@ -338,6 +342,10 @@ def load_settings() -> Settings:
         ollama_url=_str("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
         ollama_model=_str("OLLAMA_MODEL", "qwen2.5:3b"),
         embed_timeout_seconds=max(0.1, _float("CS_EMBED_TIMEOUT_SECONDS", 5.0)),
+        alerts_enabled=_bool("CS_ALERTS_ENABLED", False),
+        webhook_url=_str("CS_WEBHOOK_URL"),
+        webhook_secret=_str("CS_WEBHOOK_SECRET"),
+        alert_min_severity=_str("CS_ALERT_MIN_SEVERITY", "warn").lower(),
     )
 
 
