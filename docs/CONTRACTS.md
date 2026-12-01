@@ -1095,7 +1095,9 @@ it is turned on. Without a webhook URL or secret the answer is `ok: false` with 
 - `integrations.alerts.emitter`: send one test event and say what happened, e.g.
   `send_test(timeout=3.0) -> {"ok", "status", "error"}`; and use the runtime override of
   `PUT /v1/alerts/config` (enabled, min_severity, webhook_url) instead of only `settings`.
-- `telemetry/db/migrations/0007_*.sql`: the two C3 columns below, for existing Supabase projects.
+- A new migration in `telemetry/db/migrations/`: the two C3 columns below, for existing Supabase projects,
+  **and** an updated `fj3_insert_verdict` function. It lists the verdict columns by name, so without the
+  update it silently drops `provider` and `similar_incidents` from PAUSE and KILL verdicts.
 
 ### C3: Verdict fields (contract v3)
 

@@ -11,6 +11,7 @@ decoded to Python objects.
 from __future__ import annotations
 
 import sqlite3
+import json
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -140,6 +141,13 @@ class LocalStore:
         id integer primary key autoincrement, agent_id text, source text, action text,
         confidence real, pattern text, reason text, suggested_fix text, latency_ms real, created_at text,
         provider text not null default '', similar_incidents text not null default '[]');
+    create table if not exists memory_event_outbox (
+        id integer primary key autoincrement, doc_id text not null,
+        payload text not null, attempts integer not null default 0,
+        next_attempt real not null default 0, lease_until real not null default 0,
+        lease_token text);
+    create index if not exists memory_event_outbox_doc_id on memory_event_outbox(doc_id, id);
+    create index if not exists memory_event_outbox_ready on memory_event_outbox(next_attempt, lease_until, id);
     create table if not exists actions (
         id integer primary key autoincrement, agent_id text, action text, actor text, reason text,
         usd_saved_estimate real, tokens_saved_estimate integer, created_at text);
@@ -262,6 +270,29 @@ class LocalStore:
     def insert_verdict(self, row: VerdictRow) -> int:
         return self._insert("verdicts", row.to_row())
 
+    def insert_verdict_with_memory_event(self, row: VerdictRow, symptoms: str) -> int:
+        """Commit a verdict and its indexing event together in the source database."""
+        if row.action not in ("PAUSE", "KILL"):
+            raise ValueError("memory events are only generated for PAUSE or KILL verdicts")
+        values = row.to_row()
+        columns = ", ".join(values)
+        placeholders = ", ".join("?" for _ in values)
+        with self._lock, self._conn:
+            result = self._conn.execute(f"INSERT INTO verdicts ({columns}) VALUES ({placeholders})",
+                                        tuple(values.values()))
+            verdict_id = int(result.lastrowid)
+            text = f"Symptoms: {symptoms}\nReason: {row.reason}"
+            if row.suggested_fix:
+                text += f"\nSuggested fix (not yet applied): {row.suggested_fix}"
+            doc_id = f"verdict:{verdict_id}"
+            payload = {"event": "verdict", "doc": {
+                "doc_id": doc_id, "kind": "verdict", "agent_id": row.agent_id,
+                "pattern": row.pattern, "text": text, "fix": None, "outcome": None,
+                "created_at": row.created_at}}
+            self._conn.execute("INSERT INTO memory_event_outbox (doc_id, payload) VALUES (?, ?)",
+                               (doc_id, json.dumps(payload, ensure_ascii=False)))
+            return verdict_id
+
     def insert_action(self, row: ActionRow) -> None:
         self._insert("actions", row.to_row())
 
@@ -274,12 +305,77 @@ class LocalStore:
     def write_memory(self, agent_id: str, content: dict, edited_by: str, reason: str = "",
                      base_version: Optional[int] = None) -> dict:
         with self._lock:
-            history = self.memory_history(agent_id, limit=50)
-            if _conflicts(history, base_version, edited_by):
-                raise MemoryConflict(f"memory of {agent_id} was changed by a human; reload it first")
-            version = (history[0]["version"] if history else 0) + 1
-            self._insert("agent_memory", MemoryRow(agent_id, version, content, edited_by, reason).to_row())
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                history = self.memory_history(agent_id, limit=50)
+                if _conflicts(history, base_version, edited_by):
+                    raise MemoryConflict(f"memory of {agent_id} was changed by a human; reload it first")
+                version = (history[0]["version"] if history else 0) + 1
+                values = MemoryRow(agent_id, version, content, edited_by, reason).to_row()
+                columns = ", ".join(values)
+                placeholders = ", ".join("?" for _ in values)
+                self._conn.execute(f"INSERT INTO agent_memory ({columns}) VALUES ({placeholders})",
+                                   tuple(values.values()))
             return self.get_memory(agent_id)  # type: ignore[return-value]
+
+    def write_memory_with_heal_event(self, agent_id: str, content: dict, edited_by: str,
+                                     verdict_id: int, patch: dict, reason: str = "",
+                                     base_version: Optional[int] = None) -> dict:
+        """Commit an applied memory patch and its indexing event together."""
+        if not verdict_id or not patch:
+            raise ValueError("a verdict ID and an applied patch are required")
+        with self._lock:
+            with self._conn:
+                # Serialize version selection with other SQLite writers, including
+                # writers in another process using a different Python lock.
+                self._conn.execute("BEGIN IMMEDIATE")
+                history = self.memory_history(agent_id, limit=50)
+                current_version = history[0]["version"] if history else 0
+                if base_version is not None and current_version != base_version:
+                    raise MemoryConflict(f"memory of {agent_id} was changed by a human; reload it first")
+                version = current_version + 1
+                values = MemoryRow(agent_id, version, content, edited_by, reason).to_row()
+                columns = ", ".join(values)
+                placeholders = ", ".join("?" for _ in values)
+                doc_id = f"verdict:{verdict_id}"
+                fix = json.dumps(patch, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+                payload = {"event": "heal.applied", "doc_id": doc_id, "fix": fix}
+                self._conn.execute(f"INSERT INTO agent_memory ({columns}) VALUES ({placeholders})",
+                                   tuple(values.values()))
+                self._conn.execute("INSERT INTO memory_event_outbox (doc_id, payload) VALUES (?, ?)",
+                                   (doc_id, json.dumps(payload, ensure_ascii=False)))
+            return self.get_memory(agent_id)  # type: ignore[return-value]
+
+    def apply_heal_proposal_with_memory_event(self, proposal_id: int, agent_id: str, content: dict,
+                                              edited_by: str, verdict_id: int, patch: dict,
+                                              reason: str, base_version: int) -> None:
+        """Atomically apply a pending proposal, memory update, and indexing event."""
+        if not verdict_id or not patch:
+            raise ValueError("a verdict ID and an applied patch are required")
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            proposal = self._conn.execute("SELECT * FROM heal_proposals WHERE id=?", (proposal_id,)).fetchone()
+            if proposal is None:
+                raise LookupError(f"heal proposal {proposal_id} not found")
+            if (proposal["status"] != "pending" or proposal["kind"] != "memory_patch"
+                    or proposal["agent_id"] != agent_id or proposal["verdict_id"] != verdict_id
+                    or load_json(proposal["patch"]) != patch):
+                raise ValueError("heal proposal changed before it could be applied")
+            history = self.memory_history(agent_id, limit=50)
+            current_version = history[0]["version"] if history else 0
+            if current_version != base_version:
+                raise MemoryConflict(f"memory of {agent_id} changed; reload it first")
+            values = MemoryRow(agent_id, current_version + 1, content, edited_by, reason).to_row()
+            columns = ", ".join(values)
+            placeholders = ", ".join("?" for _ in values)
+            self._conn.execute(f"INSERT INTO agent_memory ({columns}) VALUES ({placeholders})", tuple(values.values()))
+            doc_id = f"verdict:{verdict_id}"
+            fix = json.dumps(patch, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            payload = {"event": "heal.applied", "doc_id": doc_id, "fix": fix}
+            self._conn.execute("INSERT INTO memory_event_outbox (doc_id, payload) VALUES (?, ?)",
+                               (doc_id, json.dumps(payload, ensure_ascii=False)))
+            self._conn.execute("UPDATE heal_proposals SET status=?, decided_by=?, reason=?, decided_at=? WHERE id=?",
+                               ("applied", edited_by, reason, utc_now_iso(), proposal_id))
 
     def insert_tool_call(self, row: ToolCallRow) -> int:
         return self._insert("tool_calls", row.to_row())
@@ -295,8 +391,12 @@ class LocalStore:
 
     def decide_heal_proposal(self, proposal_id: int, status: str, decided_by: str,
                              reason: str = "") -> None:
-        self._exec("update heal_proposals set status=?, decided_by=?, reason=?, decided_at=? where id=?",
-                   (status, decided_by, reason, utc_now_iso(), proposal_id))
+        with self._lock, self._conn:
+            result = self._conn.execute(
+                "update heal_proposals set status=?, decided_by=?, reason=?, decided_at=? "
+                "where id=? and status='pending'", (status, decided_by, reason, utc_now_iso(), proposal_id))
+            if result.rowcount != 1:
+                raise ValueError("heal proposal is no longer pending")
 
     # ── the tamper-evident audit chain (B7) ──────────────────────────────────
     def insert_audit(self, row: AuditRow) -> None:
@@ -489,6 +589,56 @@ class SupabaseStore:
         res = self._db.table(table).insert(row).execute()
         return int(res.data[0]["id"]) if res.data else 0
 
+    def insert_verdict_with_memory_event(self, row: VerdictRow, symptoms: str) -> int:
+        """Write verdict and event with one server-side transaction."""
+        if row.action not in ("PAUSE", "KILL"):
+            raise ValueError("memory events are only generated for PAUSE or KILL verdicts")
+        response = self._db.rpc("fj3_insert_verdict", {"p_row": row.to_row(), "p_symptoms": symptoms}).execute()
+        return int(response.data)
+
+    def write_memory_with_heal_event(self, agent_id: str, content: dict, edited_by: str,
+                                     verdict_id: int, patch: dict, reason: str = "",
+                                     base_version: Optional[int] = None) -> dict:
+        """Write the applied heal and event with one server-side transaction."""
+        if not verdict_id or not patch:
+            raise ValueError("a verdict ID and an applied patch are required")
+        payload = {"p_agent_id": agent_id, "p_content": MemoryRow(agent_id, 0, content).to_row()["content"],
+                   "p_edited_by": edited_by, "p_verdict_id": verdict_id,
+                   "p_patch": json.dumps(patch, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
+                   "p_reason": reason, "p_base_version": base_version}
+        try:
+            result = self._db.rpc("fj3_write_heal", payload).execute().data
+        except Exception as exc:
+            if "MEMORY_CONFLICT" in str(exc):
+                raise MemoryConflict(f"memory of {agent_id} was changed by a human; reload it first") from exc
+            raise
+        return self._row(result)
+
+    def apply_heal_proposal_with_memory_event(self, proposal_id: int, agent_id: str, content: dict,
+                                              edited_by: str, verdict_id: int, patch: dict,
+                                              reason: str, base_version: int) -> None:
+        """Apply a proposal, memory update, and event with one server-side transaction."""
+        if not verdict_id or not patch:
+            raise ValueError("a verdict ID and an applied patch are required")
+        payload = {"p_proposal_id": proposal_id, "p_agent_id": agent_id,
+                   "p_content": MemoryRow(agent_id, 0, content).to_row()["content"], "p_edited_by": edited_by,
+                   "p_verdict_id": verdict_id,
+                   "p_patch": json.dumps(patch, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
+                   "p_reason": reason, "p_base_version": base_version, "p_decided_at": utc_now_iso()}
+        try:
+            result = self._db.rpc("fj3_apply_heal_proposal", payload).execute().data
+        except Exception as exc:
+            message = str(exc)
+            if "MEMORY_CONFLICT" in message:
+                raise MemoryConflict(f"memory of {agent_id} changed; reload it first") from exc
+            if "HEAL_PROPOSAL_NOT_FOUND" in message:
+                raise LookupError(f"heal proposal {proposal_id} not found") from exc
+            if "HEAL_PROPOSAL_CHANGED" in message:
+                raise ValueError("heal proposal changed before it could be applied") from exc
+            raise
+        if result is not True:
+            raise RuntimeError("heal proposal transaction was not confirmed")
+
     # ── examples that already work (copy this style) ──
     def insert_alert(self, row: AlertRow) -> None:
         self._insert("alerts", row.to_row())
@@ -580,6 +730,16 @@ class SupabaseStore:
     def write_memory(self, agent_id: str, content: dict, edited_by: str, reason: str = "",
                      base_version: Optional[int] = None) -> dict:
         with self._memory_lock:
+            if getattr(settings, "memory_enabled", False):
+                payload = {"p_agent_id": agent_id, "p_content": MemoryRow(agent_id, 0, content).to_row()["content"],
+                           "p_edited_by": edited_by, "p_reason": reason, "p_base_version": base_version}
+                try:
+                    result = self._db.rpc("fj3_write_memory", payload).execute().data
+                except Exception as exc:
+                    if "MEMORY_CONFLICT" in str(exc):
+                        raise MemoryConflict(f"memory of {agent_id} was changed by a human; reload it first") from exc
+                    raise
+                return self._row(result)
             history = self.memory_history(agent_id, limit=50)
             if _conflicts(history, base_version, edited_by):
                 raise MemoryConflict(f"memory of {agent_id} was changed by a human; reload it first")
@@ -602,9 +762,11 @@ class SupabaseStore:
 
     def decide_heal_proposal(self, proposal_id: int, status: str, decided_by: str,
                              reason: str = "") -> None:
-        self._db.table("heal_proposals").update(
+        result = self._db.table("heal_proposals").update(
             {"status": status, "decided_by": decided_by, "reason": reason,
-             "decided_at": utc_now_iso()}).eq("id", proposal_id).execute()
+             "decided_at": utc_now_iso()}).eq("id", proposal_id).eq("status", "pending").execute()
+        if not result.data:
+            raise ValueError("heal proposal is no longer pending")
 
     # ── the tamper-evident audit chain (B7) ──────────────────────────────────
     # Copy the LocalStore method with the same name exactly. The chain is

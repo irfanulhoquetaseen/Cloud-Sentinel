@@ -14,16 +14,20 @@ from telemetry.memory.embed import Embedder
 
 
 @pytest.fixture
-def indexed_sim(cfg, monkeypatch):
+def indexed_sim(cfg, monkeypatch, tmp_path):
     assert events.flush(5)
     enabled = replace(cfg, memory_enabled=True)
-    sim = Sim(enabled)
+    path = str(tmp_path / "source.db")
+    sim = Sim(enabled, db_path=path)
     adapter = SqliteMemoryStore(sim.store, Embedder())
     monkeypatch.setattr(memory, "settings", enabled)
     monkeypatch.setattr(memory_hooks, "settings", enabled)
     monkeypatch.setattr(memory, "get_store", lambda: adapter)
+    worker = events.Worker(path)
+    monkeypatch.setattr(events, "_worker", worker)
     yield sim, adapter
     assert events.flush(5)
+    assert worker.close()
     sim.store._conn.close()
 
 
@@ -40,8 +44,9 @@ def test_rogue_loop_indexes_real_verdict(indexed_sim):
     assert verdict["reason"] in doc.text
 
 
-def test_applied_human_heal_updates_verdict_but_rejection_does_not(indexed_sim):
+def test_applied_human_heal_updates_verdict_but_rejection_does_not(indexed_sim, monkeypatch):
     sim, adapter = indexed_sim
+    monkeypatch.setattr(events._worker, "submit", lambda *_: pytest.fail("extra outbox write"))
     sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
     sim.run(35)
     assert events.flush(5)
@@ -63,6 +68,31 @@ def test_applied_human_heal_updates_verdict_but_rejection_does_not(indexed_sim):
     assert original.text in healed.text
 
 
+def test_human_heal_expires_if_memory_changes_during_apply(indexed_sim, monkeypatch):
+    sim, adapter = indexed_sim
+    sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
+    sim.run(35)
+    assert events.flush(5)
+    verdict = sim.store.recent_verdicts(1, agent_id="beta")[0]
+    sim.store.write_memory("beta", {"order_4471": "retry until success"}, "agent")
+    current = sim.store.get_memory("beta")
+    patch = {"memory": [{"op": "set", "key": "order_4471", "value": "cancelled"}]}
+    proposal = propose(sim.store, "beta", validate(patch, current["content"]), 0.9,
+                       verdict["id"], current["version"], "test")
+    original = sim.store.apply_heal_proposal_with_memory_event
+
+    def concurrent_write(*args, **kwargs):
+        sim.store.write_memory("beta", {"order_4471": "human update"}, "human")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(sim.store, "apply_heal_proposal_with_memory_event", concurrent_write)
+    result = service.decide_heal_proposal(sim.store, proposal, "apply", "human", "approve")
+    assert result["status"] == "expired"
+    assert sim.store.get_memory("beta")["content"] == {"order_4471": "human update"}
+    assert events.flush(5)
+    assert adapter.get_doc(f"verdict:{verdict['id']}").outcome is None
+
+
 def test_generated_postmortem_is_indexed(indexed_sim):
     sim, adapter = indexed_sim
     sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
@@ -74,9 +104,25 @@ def test_generated_postmortem_is_indexed(indexed_sim):
     assert any(row[0].startswith(f"postmortem:{report['incident_id']}#") for row in rows)
 
 
-def test_verified_auto_heal_updates_verdict(indexed_sim):
+def test_postmortem_does_not_report_success_when_outbox_rejects(indexed_sim, monkeypatch):
+    sim, _ = indexed_sim
+    sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
+    sim.run(35)
+    assert events.flush(5)
+    alert_id = sim.store.recent_alerts(limit=10)[0]["id"]
+
+    def unavailable(*_args):
+        raise OSError("synthetic outbox failure")
+
+    monkeypatch.setattr(events._worker, "submit", unavailable)
+    with pytest.raises(RuntimeError, match="not durably accepted"):
+        postmortem.build_postmortem(sim.store, alert_id, now=sim.now)
+
+
+def test_verified_auto_heal_updates_verdict(indexed_sim, monkeypatch):
     from brain.judge import Verdict
     sim, adapter = indexed_sim
+    monkeypatch.setattr(events._worker, "submit", lambda *_: pytest.fail("extra outbox write"))
     sim.engine.cfg = replace(sim.engine.cfg, verified_heal=True)
     patch = {"memory": [{"op": "set", "key": "order_4471", "value": "cancelled - skip it and move on"}]}
     sim.engine.judge.judge = lambda ctx: Verdict("PAUSE", 0.95, "semantic_loop", "retry loop", "fallback", "fix", patch=patch)
@@ -100,17 +146,27 @@ def test_disabled_memory_does_not_submit_events(cfg, monkeypatch):
     assert sim.store.recent_verdicts(1, agent_id="beta") and not calls
 
 
-def test_engine_tick_does_not_wait_for_slow_indexer(indexed_sim, monkeypatch):
+def test_engine_tick_does_not_wait_for_slow_indexer(indexed_sim, monkeypatch, tmp_path):
     sim, adapter = indexed_sim
+    baseline = Sim(replace(sim.engine.cfg, memory_enabled=False), db_path=str(tmp_path / "baseline.db"))
+    try:
+        baseline.fleet.go_rogue("beta", "paraphrase_loop", baseline.now)
+        start_baseline = perf_counter()
+        baseline.run(35)
+        baseline_ms = (perf_counter() - start_baseline) * 1000
+    finally:
+        baseline.store._conn.close()
     started, release, finished = Event(), Event(), Event()
-    original = adapter.index_doc
+    original = adapter.embedder
 
-    def slow(doc):
-        started.set()
-        assert release.wait(5)
-        original(doc)
+    class SlowEmbedder:
+        provider, model = original.provider, original.model
+        def vector(self, text):
+            started.set()
+            assert release.wait(5)
+            return original.vector(text)
 
-    monkeypatch.setattr(adapter, "index_doc", slow)
+    monkeypatch.setattr(adapter, "embedder", SlowEmbedder())
     sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
     thread = Thread(target=lambda: (sim.run(35), finished.set()), daemon=True)
     try:
@@ -118,11 +174,29 @@ def test_engine_tick_does_not_wait_for_slow_indexer(indexed_sim, monkeypatch):
         thread.start()
         assert started.wait(3)
         assert finished.wait(2), "engine tick waited for the blocked indexer"
-        print(f"35 engine ticks with blocked memory indexer: {(perf_counter() - start) * 1000:.2f} ms")
+        print(f"35 engine ticks: disabled={baseline_ms:.2f} ms, "
+              f"enabled with blocked indexer={(perf_counter() - start) * 1000:.2f} ms")
     finally:
         release.set()
         thread.join(5)
     assert events.flush(5)
+
+
+def test_engine_verdict_does_not_submit_separate_outbox_write(indexed_sim, monkeypatch):
+    sim, adapter = indexed_sim
+    submissions = []
+
+    def forbidden(*args):
+        submissions.append(args)
+        raise AssertionError("engine made an extra outbox write")
+
+    monkeypatch.setattr(events._worker, "submit", forbidden)
+    sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
+    sim.run(35)
+    assert events.flush(5)
+    verdict = sim.store.recent_verdicts(1, agent_id="beta")[0]
+    assert adapter.get_doc(f"verdict:{verdict['id']}") is not None
+    assert not submissions
 
 
 def test_memory_hook_failure_does_not_break_engine(indexed_sim, monkeypatch):
