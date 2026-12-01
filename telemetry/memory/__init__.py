@@ -1,6 +1,7 @@
 """C1 incident memory. Connections and credentials belong to the shared store."""
 from dataclasses import asdict, dataclass
 from functools import lru_cache
+import time
 
 import numpy as np
 from shared import store as shared_store
@@ -66,6 +67,61 @@ class SqliteMemoryStore:
         with self.lock:
             row = self.db.execute("SELECT * FROM memory_docs WHERE doc_id=?", (doc_id,)).fetchone()
         return None if row is None else MemoryDoc(**{name: row[name] for name in MemoryDoc.__dataclass_fields__})
+
+    def commit_event_document(self, doc: MemoryDoc, item_id: int, token: str) -> bool:
+        """Fence the document write and event acknowledgement in one transaction."""
+        vector = self.embedder.vector(doc.text)
+        row = {**asdict(doc), "embed_provider": self.embedder.provider, "embed_model": self.embedder.model,
+               "dim": len(vector), "embedding": vector.tobytes()}
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            claim = self.db.execute("SELECT doc_id FROM memory_event_outbox WHERE id=? AND lease_token=? AND lease_until>?",
+                                    (item_id, token, time.time())).fetchone()
+            if claim is None:
+                return False
+            if claim[0] != doc.doc_id:
+                raise ValueError("document does not match event")
+            previous = self.db.execute("SELECT outcome FROM memory_docs WHERE doc_id=?", (doc.doc_id,)).fetchone()
+            if not (previous and previous[0] == "healed" and doc.kind == "verdict" and doc.outcome is None):
+                columns = ", ".join(row)
+                placeholders = ", ".join("?" for _ in row)
+                self.db.execute(f"INSERT OR REPLACE INTO memory_docs ({columns}) VALUES ({placeholders})",
+                                tuple(row.values()))
+                self.db.execute("DELETE FROM memory_fts WHERE doc_id=?", (doc.doc_id,))
+                self.db.execute("INSERT INTO memory_fts(doc_id,text) VALUES (?,?)", (doc.doc_id, doc.text))
+            self.db.execute("DELETE FROM memory_event_outbox WHERE id=? AND lease_token=?", (item_id, token))
+            return True
+
+    def commit_event_chunks(self, doc: MemoryDoc, item_id: int, token: str) -> bool:
+        """Fence replacement of all postmortem chunks with its acknowledgement."""
+        from .chunking import chunk_doc
+
+        rows = []
+        for chunk in chunk_doc(doc):
+            vector = self.embedder.vector(chunk.text)
+            rows.append({**asdict(chunk), "embed_provider": self.embedder.provider,
+                         "embed_model": self.embedder.model, "dim": len(vector), "embedding": vector.tobytes()})
+        prefix = doc.doc_id + "#"
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            claim = self.db.execute("SELECT doc_id FROM memory_event_outbox WHERE id=? AND lease_token=? AND lease_until>?",
+                                    (item_id, token, time.time())).fetchone()
+            if claim is None:
+                return False
+            if claim[0] != doc.doc_id:
+                raise ValueError("document does not match event")
+            ids = [row[0] for row in self.db.execute(
+                "SELECT doc_id FROM memory_docs WHERE substr(doc_id, 1, ?) = ?", (len(prefix), prefix))
+                if row[0][len(prefix):].isascii() and row[0][len(prefix):].isdigit()]
+            self.db.executemany("DELETE FROM memory_fts WHERE doc_id=?", [(doc_id,) for doc_id in ids])
+            self.db.executemany("DELETE FROM memory_docs WHERE doc_id=?", [(doc_id,) for doc_id in ids])
+            for row in rows:
+                columns = ", ".join(row)
+                placeholders = ", ".join("?" for _ in row)
+                self.db.execute(f"INSERT INTO memory_docs ({columns}) VALUES ({placeholders})", tuple(row.values()))
+                self.db.execute("INSERT INTO memory_fts(doc_id,text) VALUES (?,?)", (row["doc_id"], row["text"]))
+            self.db.execute("DELETE FROM memory_event_outbox WHERE id=? AND lease_token=?", (item_id, token))
+            return True
 
     def index_postmortem(self, doc: MemoryDoc) -> None:
         """Replace all generated chunks atomically after embedding succeeds."""
@@ -211,10 +267,10 @@ def index_postmortem(doc: MemoryDoc) -> None:
     get_store().index_postmortem(doc)
 
 
-def on_event(event: dict) -> None:
-    """Submit a completed event for best-effort background indexing."""
+def on_event(event: dict) -> bool:
+    """Persist a completed event for background indexing; report acceptance."""
     from .events import on_event as submit
-    submit(event)
+    return submit(event)
 
 
 def search_similar(query: str, k: int | None = None, *, pattern: str | None = None,

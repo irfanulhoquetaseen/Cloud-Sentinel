@@ -476,7 +476,10 @@ def decide_heal_proposal(store, proposal_id: int, decision: str, requested_by: s
         result = decide_heal(store, proposal_id, decision, actor, reason, audit_enabled)
         if result["status"] == "applied" and result["kind"] == "memory_patch":
             alert_hooks.notify("agent.healed", result["agent_id"], "warn", reason or "heal applied")
-            memory_hooks.healed(result.get("verdict_id"), result.get("patch"))
+            atomic = (getattr(memory_hooks.settings, "memory_enabled", False) and result.get("verdict_id")
+                      and callable(getattr(store, "apply_heal_proposal_with_memory_event", None)))
+            if not atomic:
+                memory_hooks.healed(result.get("verdict_id"), result.get("patch"))
         return result
     except LookupError as exc:
         raise ApiError(404, str(exc))

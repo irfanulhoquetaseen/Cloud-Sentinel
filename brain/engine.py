@@ -371,9 +371,14 @@ class Engine:
                     v.reason, v.source)
         row = VerdictRow(agent_id, v.source, v.action, v.confidence, v.pattern,
                          v.reason, v.suggested_fix, v.latency_ms)
-        verdict_id = self.store.insert_verdict(row)
         finding = self.last_finding.get(agent_id)
-        memory_hooks.verdict(verdict_id, row, finding.text if finding else "", config=self.cfg)
+        atomic = (getattr(self.cfg, "memory_enabled", False) and row.action in ("PAUSE", "KILL")
+                  and callable(getattr(self.store, "insert_verdict_with_memory_event", None)))
+        if atomic:
+            verdict_id = self.store.insert_verdict_with_memory_event(row, finding.text if finding else "")
+        else:
+            verdict_id = self.store.insert_verdict(row)
+            memory_hooks.verdict(verdict_id, row, finding.text if finding else "", config=self.cfg)
         self._emit_verdict(agent_id, v.action, v.source, v.confidence, v.reason, snap)
         effect = br.on_verdict(v.action, v.confidence, v.source, v.reason)
         if effect:
@@ -450,15 +455,23 @@ class Engine:
             content = apply_to_memory(memory, patch)
             # base_version = the version we read: if the memory moved on while the judge was
             # thinking, the write is refused and the patch becomes a proposal instead.
-            self.store.write_memory(agent_id, content, "brain:autoheal",
-                                    reason=f"auto-heal: {v.reason or 'patch applied'}", base_version=base_version)
+            atomic_heal = (getattr(self.cfg, "memory_enabled", False)
+                           and callable(getattr(self.store, "write_memory_with_heal_event", None)))
+            if atomic_heal:
+                self.store.write_memory_with_heal_event(
+                    agent_id, content, "brain:autoheal", verdict_id, patch.to_json(),
+                    reason=f"auto-heal: {v.reason or 'patch applied'}", base_version=base_version)
+            else:
+                self.store.write_memory(agent_id, content, "brain:autoheal",
+                                        reason=f"auto-heal: {v.reason or 'patch applied'}", base_version=base_version)
         except Exception as exc:
             log.error("could not apply the auto-heal for %s: %s", agent_id, exc)
             propose_heal(self.store, agent_id, patch, v.confidence, verdict_id, base_version,
                          reason=f"the patch could not be written: {exc}")
             return
         self.last_autoheal[agent_id] = now
-        memory_hooks.healed(verdict_id, patch.to_json(), config=self.cfg)
+        if not atomic_heal:
+            memory_hooks.healed(verdict_id, patch.to_json(), config=self.cfg)
         self._audit(agent_id, "AUTO_HEAL", "brain:autoheal", f"auto-heal: {v.reason or 'patch applied'}")
         alert_hooks.notify("agent.healed", agent_id, "warn", v.reason or "auto-heal applied", config=self.cfg)
         # a second trip from now on pauses instead of killing — the patch gets one chance

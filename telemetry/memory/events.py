@@ -1,105 +1,300 @@
-"""Best-effort, asynchronous indexing of completed memory events."""
-from dataclasses import dataclass, replace
+"""Durable local outbox for asynchronous memory indexing."""
+from dataclasses import asdict, replace
+import json
 import logging
-import queue
+from pathlib import Path
+import sqlite3
 import threading
+import time
+from uuid import uuid4
 
 from . import MemoryDoc
 
 log = logging.getLogger(__name__)
-_pending = queue.Queue(maxsize=1000)
-_worker = None
 _lock = threading.Lock()
+_worker = None
 
 
-@dataclass(frozen=True)
-class _Heal:
-    doc_id: str
-    fix: str
+class _MissingVerdict(Exception):
+    pass
 
 
-def _run() -> None:
-    from telemetry import memory
+class Worker:
+    """Persist events until indexed; one SQLite file may be shared by local processes."""
 
-    while True:
-        item = _pending.get()
-        try:
-            if isinstance(item, threading.Event):
-                item.set()
-            elif isinstance(item, _Heal):
-                doc = memory.get_store().get_doc(item.doc_id)
-                if doc is None:
-                    log.warning("Cannot index heal: verdict document is not available")
-                else:
-                    old_suffix = "\nApplied fix: " + doc.fix if doc.outcome == "healed" and doc.fix else ""
-                    text = doc.text[:-len(old_suffix)] if old_suffix and doc.text.endswith(old_suffix) else doc.text
-                    memory.index_doc(replace(doc, text=text + "\nApplied fix: " + item.fix,
-                                             fix=item.fix, outcome="healed"))
-            elif item.kind == "postmortem":
-                memory.index_postmortem(item)
+    def __init__(self, path: str):
+        self.path = str(path)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("""CREATE TABLE IF NOT EXISTS memory_event_outbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id TEXT NOT NULL,
+                payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+                next_attempt REAL NOT NULL DEFAULT 0, lease_until REAL NOT NULL DEFAULT 0,
+                lease_token TEXT)""")
+            db.execute("CREATE INDEX IF NOT EXISTS memory_event_outbox_doc_id ON memory_event_outbox(doc_id, id)")
+            db.execute("CREATE INDEX IF NOT EXISTS memory_event_outbox_ready ON memory_event_outbox(next_attempt, lease_until, id)")
+        self._stop = threading.Event()
+        self._wake = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="memory-indexer", daemon=True)
+        self._thread.start()
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=1)
+        db.execute("PRAGMA synchronous=NORMAL")
+        return db
+
+    def submit(self, doc_id: str, payload: dict) -> None:
+        # The commit happens before returning, so accepted events survive a restart.
+        with self._connect() as db:
+            db.execute("INSERT INTO memory_event_outbox (doc_id, payload) VALUES (?, ?)",
+                       (doc_id, json.dumps(payload, ensure_ascii=False)))
+        self._wake.set()
+
+    def _claim(self):
+        now = time.time()
+        token = uuid4().hex
+        with self._connect() as db:
+            if not db.execute("SELECT 1 FROM memory_event_outbox WHERE next_attempt <= ? AND lease_until <= ? LIMIT 1",
+                              (now, now)).fetchone():
+                return None
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("""SELECT e.id, e.payload, e.attempts FROM memory_event_outbox e
+                WHERE e.next_attempt <= ? AND e.lease_until <= ?
+                AND NOT EXISTS (SELECT 1 FROM memory_event_outbox active
+                    WHERE active.doc_id=e.doc_id AND active.id != e.id AND active.lease_until > ?)
+                AND NOT EXISTS (SELECT 1 FROM memory_event_outbox earlier
+                    WHERE earlier.doc_id=e.doc_id AND earlier.id < e.id
+                    AND NOT (json_extract(e.payload, '$.event')='verdict'
+                             AND json_extract(earlier.payload, '$.event')='heal.applied'))
+                ORDER BY e.id LIMIT 1""", (now, now, now)).fetchone()
+            if row:
+                db.execute("UPDATE memory_event_outbox SET lease_until=?, lease_token=? WHERE id=?",
+                           (now + 300, token, row[0]))
+        return (*row, token) if row else None
+
+    def _finish(self, item_id: int, token: str, attempts: int, error: bool) -> None:
+        with self._connect() as db:
+            if error:
+                delay = min(30.0, 0.25 * (2 ** min(attempts, 7)))
+                db.execute("""UPDATE memory_event_outbox SET attempts=attempts+1,
+                    next_attempt=?, lease_until=0, lease_token=NULL
+                    WHERE id=? AND lease_token=? AND lease_until>?""",
+                           (time.time() + delay, item_id, token, time.time()))
             else:
-                previous = memory.get_store().get_doc(item.doc_id)
-                # A delayed duplicate verdict must not erase an applied heal.
-                if previous is None or previous.outcome != "healed":
-                    memory.index_doc(item)
-        except Exception:
-            # Indexing and provider failures must not propagate into the engine.
-            log.warning("Background memory indexing failed")
-        finally:
-            _pending.task_done()
+                db.execute("DELETE FROM memory_event_outbox WHERE id=? AND lease_token=? AND lease_until>?",
+                           (item_id, token, time.time()))
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                claimed = self._claim()
+                if not claimed:
+                    self._wake.wait(0.2)
+                    self._wake.clear()
+                    continue
+                item_id, payload, attempts, token = claimed
+                try:
+                    acknowledged = self._process(item_id, token, json.loads(payload))
+                except Exception:
+                    log.warning("Memory event %s indexing failed; retry attempt %s", item_id, attempts + 1)
+                    self._finish(item_id, token, attempts, True)
+                else:
+                    if not acknowledged:
+                        self._finish(item_id, token, attempts, False)
+            except Exception:
+                log.exception("Memory outbox worker failed; will retry")
+                self._stop.wait(0.5)
+
+    def _process(self, item_id: int, token: str, payload: dict) -> bool:
+        from telemetry import memory
+        from telemetry.memory import SqliteMemoryStore
+
+        adapter = memory.get_store()
+        if not isinstance(adapter, SqliteMemoryStore):
+            raise RuntimeError("SQLite outbox worker requires a SQLite memory store")
+        with adapter.lock:
+            db_path = adapter.db.execute("PRAGMA database_list").fetchone()[2]
+        if not db_path or Path(db_path).resolve() != Path(self.path).resolve():
+            raise RuntimeError("SQLite outbox and memory store must share one persistent database")
+        doc = _event_doc(payload, adapter)
+        if doc is None:
+            return False
+        if payload["event"] == "postmortem":
+            committed = adapter.commit_event_chunks(doc, item_id, token)
+        else:
+            committed = adapter.commit_event_document(doc, item_id, token)
+        if not committed:
+            raise RuntimeError("Memory event lease expired before indexing")
+        return True
+
+    def flush(self, timeout: float) -> bool:
+        """Wait for all events already submitted, including deferred retries."""
+        with self._connect() as db:
+            high = db.execute("SELECT coalesce(max(id), 0) FROM memory_event_outbox").fetchone()[0]
+        deadline = time.monotonic() + timeout
+        while True:
+            with self._connect() as db:
+                pending = db.execute("SELECT 1 FROM memory_event_outbox WHERE id <= ? LIMIT 1", (high,)).fetchone()
+            if not pending:
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.02)
+
+    def close(self, timeout: float = 5) -> bool:
+        self._stop.set()
+        self._wake.set()
+        self._thread.join(timeout)
+        return not self._thread.is_alive()
 
 
-def on_event(event: dict) -> None:
-    """Queue a completed verdict, applied heal, or postmortem snapshot.
+class SupabaseWorker(Worker):
+    """Poll the shared server-side outbox rather than a local file."""
 
-    Verdict and postmortem events provide a MemoryDoc snapshot. A heal provides
-    its verdict document ID and the applied fix; the worker reads the document.
-    """
+    def __init__(self, client, doc_ids: set[str] | None = None):
+        self.client = client
+        self.doc_ids = None if doc_ids is None else frozenset(doc_ids)
+        self._stop = threading.Event()
+        self._wake = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="memory-indexer", daemon=True)
+        self._thread.start()
+
+    def submit(self, doc_id: str, payload: dict) -> None:
+        self.client.table("memory_event_outbox").insert({"doc_id": doc_id, "payload": payload}).execute()
+        self._wake.set()
+
+    def _claim(self):
+        token = uuid4().hex
+        params = {"p_token": token}
+        if getattr(self, "doc_ids", None) is not None:
+            params["p_doc_ids"] = sorted(self.doc_ids)
+        row = self.client.rpc("fj3_claim_memory_event", params).execute().data
+        if not row:
+            return None
+        return row["id"], json.dumps(row["payload"], ensure_ascii=False), row["attempts"], token
+
+    def _finish(self, item_id: int, token: str, attempts: int, error: bool) -> None:
+        result = self.client.rpc("fj3_finish_memory_event", {
+            "p_id": item_id, "p_token": token, "p_retry": error}).execute().data
+        if not result:
+            log.warning("Memory event lease expired before acknowledgement")
+
+    def _process(self, item_id: int, token: str, payload: dict) -> bool:
+        from telemetry import memory
+        from .chunking import chunk_doc
+
+        adapter = memory.get_store()
+        doc = _event_doc(payload, adapter)
+        if doc is None:
+            return False
+
+        def row_for(document):
+            vector = adapter.embedder.vector(document.text)
+            return {**asdict(document), "embed_provider": adapter.embedder.provider,
+                    "embed_model": adapter.embedder.model, "dim": len(vector), "embedding": vector.tolist()}
+
+        if payload["event"] == "postmortem":
+            name, params = "fj3_commit_memory_chunks", {"p_rows": [row_for(chunk) for chunk in chunk_doc(doc)]}
+        else:
+            name, params = "fj3_commit_memory_document", {"p_row": row_for(doc)}
+        params.update({"p_id": item_id, "p_token": token})
+        if not self.client.rpc(name, params).execute().data:
+            raise RuntimeError("Memory event lease expired before indexing")
+        return True
+
+    def flush(self, timeout: float) -> bool:
+        if self.doc_ids is not None and not self.doc_ids:
+            return True
+
+        def query():
+            result = self.client.table("memory_event_outbox").select("id")
+            if self.doc_ids is not None:
+                result = result.in_("doc_id", sorted(self.doc_ids))
+            return result
+
+        rows = query().order("id", desc=True).limit(1).execute().data
+        if not rows:
+            return True
+        high = rows[0]["id"]
+        deadline = time.monotonic() + timeout
+        while True:
+            pending = query().lte("id", high).limit(1).execute().data
+            if not pending:
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+
+
+def _event_doc(payload: dict, adapter) -> MemoryDoc | None:
+    from telemetry import memory
+    if not getattr(memory.settings, "memory_enabled", False):
+        raise RuntimeError("Memory indexing is disabled")
+    if payload["event"] == "heal.applied":
+        doc = adapter.get_doc(payload["doc_id"])
+        if doc is None:
+            raise _MissingVerdict()
+        fix = payload["fix"]
+        old = "\nApplied fix: " + doc.fix if doc.outcome == "healed" and doc.fix else ""
+        text = doc.text[:-len(old)] if old and doc.text.endswith(old) else doc.text
+        return replace(doc, text=text + "\nApplied fix: " + fix, fix=fix, outcome="healed")
+    doc = MemoryDoc(**payload["doc"])
+    if payload["event"] == "verdict":
+        previous = adapter.get_doc(doc.doc_id)
+        if previous is not None and previous.outcome == "healed":
+            return None
+    return doc
+
+
+def start() -> Worker:
+    """Start recovery using the source database for SQLite deployments."""
     from . import settings
-
     global _worker
+    with _lock:
+        if _worker is None or not _worker._thread.is_alive():
+            if getattr(settings, "use_supabase", False):
+                from shared.store import get_store
+                _worker = SupabaseWorker(get_store()._db)
+            else:
+                _worker = Worker(getattr(settings, "local_db_path", "data/cloudsentinel.db"))
+        return _worker
+
+
+def on_event(event: dict) -> bool:
+    """Durably accept a completed event; false means it was not accepted."""
+    from . import settings
+    if not getattr(settings, "memory_enabled", False):
+        return False
     try:
-        if not getattr(settings, "memory_enabled", False):
-            return
         kind = event.get("event")
         if kind == "heal.applied":
             doc_id, fix = event.get("doc_id"), event.get("fix")
             if not isinstance(doc_id, str) or not doc_id.startswith("verdict:") or not isinstance(fix, str) or not fix:
-                return
-            item = _Heal(doc_id, fix)
+                return False
+            payload = {"event": kind, "doc_id": doc_id, "fix": fix}
         else:
             doc = event.get("doc")
             if not isinstance(doc, MemoryDoc) or not doc.doc_id or not doc.text:
-                return
+                return False
             if kind == "verdict":
                 if (doc.kind != "verdict" or not doc.doc_id.startswith("verdict:")
                         or event.get("action") not in {"PAUSE", "KILL"} or doc.fix or doc.outcome):
-                    return
+                    return False
             elif kind == "postmortem":
                 if doc.kind != "postmortem" or not doc.doc_id.startswith("postmortem:"):
-                    return
+                    return False
             else:
-                return
-            item = replace(doc)
-        with _lock:
-            if _worker is None or not _worker.is_alive():
-                _worker = threading.Thread(target=_run, name="memory-indexer", daemon=True)
-                _worker.start()
-            _pending.put_nowait(item)
-    except queue.Full:
-        log.warning("Background memory queue is full; event was dropped")
+                return False
+            doc_id, payload = doc.doc_id, {"event": kind, "doc": asdict(doc)}
+        start().submit(doc_id, payload)
+        return True
     except Exception:
-        log.warning("Could not enqueue memory event")
+        log.exception("Memory event was not accepted by the local outbox")
+        return False
 
 
 def flush(timeout: float = 5.0) -> bool:
-    """Wait for previously submitted events; intended for tests and shutdown."""
-    barrier = threading.Event()
     with _lock:
-        if _worker is None or not _worker.is_alive():
-            return True
-        try:
-            _pending.put_nowait(barrier)
-        except queue.Full:
-            return False
-    return barrier.wait(timeout)
+        worker = _worker
+    return True if worker is None else worker.flush(timeout)
