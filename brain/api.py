@@ -10,10 +10,11 @@ import logging
 import time
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from brain import service
@@ -411,6 +412,24 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
         if mem is None:
             raise HTTPException(404, f"no memory for {agent_id}")
         return mem
+
+    @app.post("/v1/memory/import", dependencies=[Depends(auth)])
+    async def import_memory(file: UploadFile = File(...)) -> dict:
+        from telemetry.memory.importer import MAX_BYTES, import_file
+
+        if not cfg.memory_enabled:
+            raise HTTPException(503, "Incident memory is disabled")
+        name = file.filename or ""
+        kind = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if kind not in ("csv", "jsonl"):
+            raise HTTPException(400, "Upload a CSV or JSONL file")
+        try:
+            data = await file.read(MAX_BYTES + 1)
+        finally:
+            await file.close()
+        if len(data) > MAX_BYTES:
+            raise HTTPException(413, "File exceeds the 5 MB limit")
+        return await run_in_threadpool(import_file, data, format=kind)
 
     @app.put("/v1/agents/{agent_id}/memory", dependencies=[Depends(auth)])
     def put_memory(agent_id: str, body: MemoryIn) -> dict:
