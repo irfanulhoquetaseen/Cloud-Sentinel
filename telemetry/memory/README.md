@@ -199,3 +199,8 @@ service key in chat. The test performs real writes, so use a staging project.
 with `doc_id` as the tie-breaker. It returns an empty list when memory is disabled
 or the limit is not positive. It does not create embeddings or contact an embedding
 provider. Use the existing shared store configuration for SQLite or Supabase.
+Timestamps are ordered by UTC instant (including offsets and microseconds), with
+naive ISO timestamps interpreted as UTC and invalid or unsupported timestamps
+last. Supabase deployments must apply
+`telemetry/db/migrations/20261201142606_recent_memory_utc.sql` before deploying
+this version; its RPC is available only to the server-side service role.
