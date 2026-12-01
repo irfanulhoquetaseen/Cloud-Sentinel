@@ -6,7 +6,7 @@ import numpy as np
 from shared import store as shared_store
 from shared.config import settings
 from .embed import Embedder, MemoryUnavailable, tokens
-from .ranking import keyword_terms, rank_scores
+from .ranking import CANDIDATES, keyword_terms, rank_scores
 
 
 @dataclass
@@ -60,6 +60,12 @@ class SqliteMemoryStore:
                             tuple(row.values()))
             self.db.execute("DELETE FROM memory_fts WHERE doc_id=?", (doc.doc_id,))
             self.db.execute("INSERT INTO memory_fts(doc_id,text) VALUES (?,?)", (doc.doc_id, doc.text))
+
+    def get_doc(self, doc_id: str) -> MemoryDoc | None:
+        """Read an existing document before updating a completed heal."""
+        with self.lock:
+            row = self.db.execute("SELECT * FROM memory_docs WHERE doc_id=?", (doc_id,)).fetchone()
+        return None if row is None else MemoryDoc(**{name: row[name] for name in MemoryDoc.__dataclass_fields__})
 
     def index_postmortem(self, doc: MemoryDoc) -> None:
         """Replace all generated chunks atomically after embedding succeeds."""
@@ -116,10 +122,12 @@ class SqliteMemoryStore:
             vectors.append(stored)
         similarities = np.clip(np.stack(vectors) @ vector, -1., 1.)
         minimum = getattr(settings, "memory_min_score", 0.15)
+        min_vector = getattr(settings, "memory_min_vector_score", 0.15)
         ranked = rank_scores([row["doc_id"] for row in rows], similarities.tolist(),
                              [row["keyword_rank"] for row in rows], mode)
         return [_match(rows[index], float(similarities[index]), keyword, score)
-                for index, score, keyword in ranked if score >= minimum][:k]
+                for index, score, keyword in ranked
+                if score >= minimum and float(similarities[index]) >= min_vector][:k]
 
 
 class SupabaseMemoryStore:
@@ -133,6 +141,12 @@ class SupabaseMemoryStore:
         row = {**asdict(doc), "embed_provider": self.embedder.provider, "embed_model": self.embedder.model,
                "dim": len(vector), "embedding": vector.tolist()}
         self.client.table("memory_docs").upsert(row, on_conflict="doc_id").execute()
+
+    def get_doc(self, doc_id: str) -> MemoryDoc | None:
+        """Read an existing document before updating a completed heal."""
+        rows = self.client.table("memory_docs").select(
+            ",".join(MemoryDoc.__dataclass_fields__)).eq("doc_id", doc_id).limit(1).execute().data
+        return MemoryDoc(**rows[0]) if rows else None
 
     def index_postmortem(self, doc: MemoryDoc) -> None:
         """Embed all chunks, then replace them in one database transaction."""
@@ -154,13 +168,15 @@ class SupabaseMemoryStore:
             return []
         vector = self.embedder.vector(query)
         rows = self.client.rpc("search_memory_docs_hybrid", {
-            "q_vec": vector.tolist(), "q_terms": sorted(set(terms)), "q_k": k,
+            "q_vec": vector.tolist(), "q_terms": sorted(set(terms)), "q_k": 2 * CANDIDATES,
             "q_pattern": pattern, "q_exclude": sorted(exclude_doc_ids or ()),
             "q_provider": self.embedder.provider, "q_model": self.embedder.model,
         }).execute().data
         matches = [_match(row, row["vector_score"], row["keyword_score"], row["score"]) for row in rows]
         minimum = getattr(settings, "memory_min_score", 0.15)
-        return [match for match in matches if match.score >= minimum]
+        min_vector = getattr(settings, "memory_min_vector_score", 0.15)
+        return [match for match in matches
+                if match.score >= minimum and match.vector_score >= min_vector][:k]
 
 
 @lru_cache(maxsize=1)
@@ -193,6 +209,12 @@ def index_postmortem(doc: MemoryDoc) -> None:
     if not getattr(settings, "memory_enabled", False):
         return
     get_store().index_postmortem(doc)
+
+
+def on_event(event: dict) -> None:
+    """Submit a completed event for best-effort background indexing."""
+    from .events import on_event as submit
+    submit(event)
 
 
 def search_similar(query: str, k: int | None = None, *, pattern: str | None = None,

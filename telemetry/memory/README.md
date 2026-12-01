@@ -11,6 +11,32 @@ matches. Both functions reuse the application's shared store. Indexing and
 retrieval run only when called. Re-index a document with the same ID to replace
 its content and keyword entry.
 
+### Background event indexing
+
+`telemetry.memory.on_event(event)` queues completed events when memory is
+enabled. Pass a full `MemoryDoc` snapshot for a PAUSE/KILL verdict or a
+postmortem; use stable IDs `verdict:<id>` and `postmortem:<id>`. Verdict docs
+must have `fix=None` and `outcome=None`: a proposed fix is not an applied fix.
+Pass the applied fix separately after a successful heal:
+
+```python
+on_event({"event": "verdict", "action": "PAUSE", "doc": verdict_doc})
+on_event({"event": "heal.applied", "doc_id": "verdict:42", "fix": "bounded retries"})
+on_event({"event": "postmortem", "doc": postmortem_doc})
+```
+
+The worker embeds and indexes off the caller's thread. A heal reads and updates
+the existing verdict, retaining its original evidence. A late duplicate verdict
+does not erase a healed result. Postmortems use the existing atomic chunk
+replacement. This queue is bounded and in-memory: it can drop events on overflow,
+process exit or provider failure; a heal arriving before its verdict is indexed is
+not retried. Cross-process ordering is not guaranteed. Monitor logs and replay
+events where durable indexing is required. `events.flush()` is for tests and
+shutdown, not the engine tick.
+
+Run `python -m pytest -q -s telemetry/tests/test_memory_events.py -k slow_indexer`
+to print enqueue time while a deliberately blocked indexer remains busy.
+
 The default embedder hashes words and adjacent word pairs to 384 float32
 dimensions. Search selects the current provider and model and rejects eligible
 rows with a different dimension. Search ranks the top 50 positive cosine and
@@ -18,8 +44,22 @@ top 50 keyword candidates and combines their ranks with RRF (offset 60), scaled
 by the maximum two-list score. SQLite uses FTS5 BM25 and Supabase uses Postgres
 ts_rank_cd. Keyword scores are normalized to the maximum in the eligible corpus.
 Common English stopwords are dropped. Equal fused scores sort by document ID. Results below
-`settings.memory_min_score` (default 0.15) are omitted. An omitted public search
+`settings.memory_min_score` (default 0.15) are omitted. Search also filters raw
+cosine similarity below `settings.memory_min_vector_score`
+(environment `CS_MEMORY_MIN_VECTOR_SCORE`, default 0.15, clamped to 0..1).
+This initial floor is model-dependent and is not a calibrated confidence or a
+guarantee that a fix is applicable. A value of zero permits zero-similarity
+keyword results, but excludes negative similarities. Both filters run before
+the requested result limit. RRF remains a relative ranking, not an absolute
+relevance score. An omitted public search
 limit uses `settings.memory_k` (default 3). An explicit zero returns no results.
+
+On the bundled 70-incident family-labelled evaluation with `hash-ngram-v2`,
+`python -m telemetry.memory.eval_retrieval --provider hash` yielded hybrid
+hit@1 0.5000, hit@3 0.7714 and MRR 0.6357 with the 0.15 floor. Setting
+`CS_MEMORY_MIN_VECTOR_SCORE=0` yielded 0.5000, 0.7571 and 0.6349 respectively.
+These family-level retrieval measurements do not validate fix safety or tune
+the floor for other embedding providers.
 
 SQLite copies eligible rows under the store lock, then releases it before
 stacking and scoring the embedding matrix. An incompatible eligible row rejects
@@ -80,10 +120,43 @@ or `Embedder("gemini", "gemini-embedding-001")` can also be injected into either
 backend. Ollama needs the selected model installed locally. Gemini uses the
 existing Gemini API key. See the [Gemini embeddings API](https://ai.google.dev/api/embeddings).
 
-For staging, enable pgvector, apply `telemetry/db/migrations/0004_memory_docs.sql`
-and `0005_memory_hybrid.sql` in order,
+For staging, enable pgvector, apply `telemetry/db/migrations/0004_memory_docs.sql`,
+`0005_memory_hybrid.sql` and `0006_memory_search_path.sql` in order,
 and configure the existing server-side Supabase store. The migration enables
 row-level security and restricts the search RPC to the service role. Run the
 same index/search calls on staging to verify the migration, extension search
 path and service-role permissions. The offline fake-client tests exercise the
 RPC contract. They do not execute PostgreSQL.
+
+### Staging parity check
+
+Run `telemetry/tests/staging_memory_parity.sql` in the staging SQL editor after
+the migrations. It inserts isolated synthetic rows inside a transaction, checks
+the actual hybrid RPC as `service_role`, tests pattern/exclusion and the
+similarity gate, and rolls back. A collision with an existing fixture ID fails
+instead of replacing data. Confirm no `staging-parity-dc468` provider rows
+remain afterward. From the repository root run
+`python -m pytest -q telemetry/tests/test_memory_search.py -k staging_parity_fixture`
+to check the same ranking and threshold outcomes in SQLite and the fake client.
+The SQL exercises PostgreSQL privileges and the RPC directly; it does not test
+the HTTP Data API or claim keyword-score parity across different search engines.
+RLS has no public policies on `memory_docs`: server-side service-role access is
+intentional, while anonymous and authenticated callers cannot execute the RPC.
+
+### HTTP Data API check
+
+To test the actual Python Supabase client against a designated staging project,
+set `CS_TEST_SUPABASE_URL`, `CS_TEST_SUPABASE_REF` (the project reference) and
+`CS_TEST_SUPABASE_KEY` (a server-side service-role or secret key) in a private
+process environment, then run:
+
+```bash
+python -m pytest -q telemetry/tests/test_memory_http_staging.py
+```
+
+The test skips when any setting is missing and rejects a URL that does not match
+the supplied project reference. It indexes two isolated UUID-namespaced synthetic
+documents, calls the real hybrid RPC through the Data API, checks filtering and
+scores, and deletes its own rows in a `finally` block. A failed cleanup fails the
+test; check the reported IDs on staging if cleanup fails. Never commit or send the
+service key in chat. The test performs real writes, so use a staging project.

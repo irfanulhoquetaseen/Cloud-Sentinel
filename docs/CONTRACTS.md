@@ -979,6 +979,7 @@ case-insensitive. An empty embedding model selects the provider's default model.
 | `CS_EMBED_MODEL` | `embed_model` | empty |
 | `CS_MEMORY_K` | `memory_k` | `3` |
 | `CS_MEMORY_MIN_SCORE` | `memory_min_score` | `0.15` |
+| `CS_MEMORY_MIN_VECTOR_SCORE` | `memory_min_vector_score` | `0.15` |
 | `OLLAMA_URL` | `ollama_url` | `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | `ollama_model` | `qwen2.5:3b` |
 | `CS_EMBED_TIMEOUT_SECONDS` | `embed_timeout_seconds` | `5` |
@@ -990,6 +991,12 @@ instances remain available for isolated tests. Calls without an explicit result
 limit use `memory_k`; a limit of zero returns no results. Negative configured limits
 are clamped to zero. Fused scores are normalized to 0..1 and results below
 `memory_min_score` are omitted. The configured threshold is clamped to 0..1.
+Results whose raw cosine `vector_score` is below `memory_min_vector_score` are
+also omitted, before the result limit is applied. This separate setting is
+clamped to 0..1; its default 0.15 is an initial retrieval floor, not a calibrated
+confidence or a guarantee that a fix is safe to reuse. At zero, keyword matches
+with negative vector similarity are still omitted. Retrieval and applicability
+of a fix are separate decisions; calibrate the floor for each embedding model.
 
 Provider transport, HTTP and invalid-response errors are wrapped in
 `telemetry.memory.MemoryUnavailable`, with the original error retained as its cause.
