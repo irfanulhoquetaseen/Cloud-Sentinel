@@ -207,3 +207,203 @@ def test_the_real_and_mock_answers_have_the_same_shapes(looping, cfg, memory):
         if r.get("items"):
             assert set(r["items"][0]["doc"]) == set(m["items"][0]["doc"])
     json.dumps(r)
+
+
+# ── alert settings (Fojle's emitter does the delivery) ──────────────────────
+HOOK = "https://hooks.example.invalid/services/T000/SECRET-PATH?token=abc"
+ALERTS = {"alerts_enabled": False, "alert_min_severity": "warn", "webhook_url": HOOK,
+          "webhook_secret": "FAKEKEY-webhook-secret"}
+
+
+class FakeEmitter:
+    """configure() and send_test() like integrations/alerts/emitter.py, without a network."""
+
+    def __init__(self, result=None, error=None):
+        self.configured, self.tests = [], []
+        self.result = result if result is not None else {"ok": True, "status": 200, "error": ""}
+        self.error = error
+
+    def configure(self, enabled=None, webhook_url=None, min_severity=None):
+        if self.error:
+            raise self.error
+        self.configured.append({k: v for k, v in (("enabled", enabled), ("webhook_url", webhook_url),
+                                                  ("min_severity", min_severity)) if v is not None})
+
+    def send_test(self, timeout=3.0):
+        self.tests.append(timeout)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+def alerts_client(sim, cfg, emitter, **changes):
+    return TestClient(create_app(sim.store, sim.policy, replace(cfg, **{**ALERTS, **changes}), "fake", "fallback",
+                                 alert_emitter=emitter))
+
+
+def assert_masked(response):
+    text = response.text
+    assert "SECRET-PATH" not in text and "token=abc" not in text and "services" not in text, text
+    assert "FAKEKEY" not in text, text
+
+
+def test_the_alert_config_shows_the_host_only(sim, cfg):
+    response = alerts_client(sim, cfg, FakeEmitter()).get("/v1/alerts/config")
+    assert_masked(response)
+    assert response.json() == {"enabled": False, "min_severity": "warn", "webhook_host": "hooks.example.invalid",
+                               "secret_set": True}
+
+
+def test_no_webhook_and_no_secret(sim, cfg):
+    body = alerts_client(sim, cfg, FakeEmitter(), webhook_url="", webhook_secret="").get("/v1/alerts/config").json()
+    assert (body["webhook_host"], body["secret_set"]) == (None, False)
+
+
+def test_a_put_changes_the_emitter_and_answers_masked(sim, cfg):
+    fake = FakeEmitter()
+    c = alerts_client(sim, cfg, fake)
+    new = "https://other.example.invalid:8443/hook/ANOTHER-SECRET"
+    response = c.put("/v1/alerts/config", json={"enabled": True, "min_severity": "critical", "webhook_url": f" {new} "})
+    assert response.status_code == 200 and "ANOTHER-SECRET" not in response.text
+    assert fake.configured == [{"enabled": True, "min_severity": "critical", "webhook_url": new}]
+    assert c.get("/v1/alerts/config").json() == {"enabled": True, "min_severity": "critical",
+                                                 "webhook_host": "other.example.invalid:8443", "secret_set": True}
+
+
+def test_a_put_of_one_field_keeps_the_others(sim, cfg):
+    fake = FakeEmitter()
+    c = alerts_client(sim, cfg, fake)
+    assert c.put("/v1/alerts/config", json={"enabled": True}).json()["webhook_host"] == "hooks.example.invalid"
+    assert fake.configured == [{"enabled": True}]
+    assert c.put("/v1/alerts/config", json={"webhook_url": ""}).json()["webhook_host"] is None   # "" turns it off
+    assert c.put("/v1/alerts/config", json={"secret": "x", "other": 1}).status_code == 200      # other keys: ignored
+    assert len(fake.configured) == 2
+
+
+@pytest.mark.parametrize("body", [
+    {"webhook_url": "http://example.com/hook"}, {"webhook_url": "https://u:p@h.test/x"}, {"webhook_url": 5},
+    {"webhook_url": "ftp://h.test/x"}, {"webhook_url": "https://" + "a" * 3000 + ".test"},
+    {"enabled": "yes"}, {"enabled": 1}, {"min_severity": "info"}, {"min_severity": ["warn"]},
+    {"enabled": True, "webhook_url": "http://example.com/hook"}, [1, 2], "text", None])
+def test_a_bad_alert_config_is_a_400_and_changes_nothing(sim, cfg, body):
+    fake = FakeEmitter()
+    c = alerts_client(sim, cfg, fake)
+    before = c.get("/v1/alerts/config").json()
+    response = c.put("/v1/alerts/config", json=body)
+    assert response.status_code == 400 and response.json()["detail"], response.text
+    assert fake.configured == [] and c.get("/v1/alerts/config").json() == before
+    assert_masked(response)
+
+
+def test_a_body_that_is_not_json_is_a_400(sim, cfg):
+    response = alerts_client(sim, cfg, FakeEmitter()).put(
+        "/v1/alerts/config", content=b"{not json", headers={"Content-Type": "application/json"})
+    assert response.status_code == 400
+
+
+def test_an_emitter_that_refuses_is_a_400_and_changes_nothing(sim, cfg):
+    c = alerts_client(sim, cfg, FakeEmitter(error=ValueError("min_severity must be warn or critical")))
+    response = c.put("/v1/alerts/config", json={"enabled": True})
+    assert response.status_code == 400 and "warn or critical" in response.json()["detail"]
+    assert c.get("/v1/alerts/config").json()["enabled"] is False
+
+
+def test_the_test_alert_goes_through_the_emitter_with_a_short_timeout(sim, cfg):
+    fake = FakeEmitter()
+    response = alerts_client(sim, cfg, fake).post("/v1/alerts/test")
+    assert response.json() == {"ok": True, "status": 200, "error": ""} and fake.tests == [3.0]
+
+
+@pytest.mark.parametrize("result, expected", [
+    ({"ok": False, "status": 500, "error": "Webhook returned an unsuccessful HTTP status"},
+     {"ok": False, "status": 500, "error": "Webhook returned an unsuccessful HTTP status"}),
+    ({"ok": False, "status": None, "error": "Webhook request timed out"},
+     {"ok": False, "status": None, "error": "Webhook request timed out"}),
+    ({"ok": False, "status": None, "error": f"could not reach {HOOK}"},
+     {"ok": False, "status": None, "error": "the test alert could not be sent"}),
+    ({"ok": False, "status": None, "error": "bad /services/T000/SECRET-PATH"},
+     {"ok": False, "status": None, "error": "the test alert could not be sent"}),
+    ({"ok": False, "status": None, "error": "signed with FAKEKEY-webhook-secret"},
+     {"ok": False, "status": None, "error": "the test alert could not be sent"}),
+    ({"ok": True, "status": True}, {"ok": True, "status": None, "error": ""}),
+    ("not a dict", {"ok": False, "status": None, "error": ""}),
+    (RuntimeError(f"boom {HOOK}"), {"ok": False, "status": None, "error": "the test alert could not be sent"})])
+def test_the_test_result_never_shows_the_url_or_the_secret(sim, cfg, result, expected):
+    response = alerts_client(sim, cfg, FakeEmitter(result=result)).post("/v1/alerts/test")
+    assert response.status_code == 200 and response.json() == expected
+    assert_masked(response)
+
+
+def test_without_the_emitter_functions_put_and_test_are_501(sim, cfg):
+    c = alerts_client(sim, cfg, object())
+    assert c.get("/v1/alerts/config").status_code == 200
+    assert c.put("/v1/alerts/config", json={}).status_code == 200    # nothing to change
+    for response in (c.put("/v1/alerts/config", json={"enabled": True}), c.post("/v1/alerts/test")):
+        assert response.status_code == 501 and "not installed" in response.json()["detail"]
+    assert c.get("/v1/alerts/config").json()["enabled"] is False
+
+
+def test_a_missing_alerts_module_is_501(sim, cfg, monkeypatch):
+    import brain.alert_settings as alert_settings
+
+    monkeypatch.setattr(alert_settings, "_load_emitter", lambda: None)
+    c = alerts_client(sim, cfg, None)
+    assert c.post("/v1/alerts/test").status_code == 501
+
+
+@pytest.mark.parametrize("method, path", [("get", "/v1/alerts/config"), ("put", "/v1/alerts/config"),
+                                          ("post", "/v1/alerts/test")])
+def test_the_alert_endpoints_need_the_token(sim, cfg, method, path):
+    fake = FakeEmitter()
+    c = alerts_client(sim, cfg, fake, api_token="right-token")
+    kwargs = {"json": {"enabled": True}} if method == "put" else {}
+    assert getattr(c, method)(path, **kwargs).status_code == 401
+    assert getattr(c, method)(path, headers={"X-CS-Token": "wrong"}, **kwargs).status_code == 401
+    assert fake.configured == [] and fake.tests == []
+    assert getattr(c, method)(path, headers={"X-CS-Token": "right-token"}, **kwargs).status_code == 200
+
+
+def test_the_real_and_mock_alert_answers_have_the_same_shapes(sim, cfg):
+    mock_api.seed()
+    real, mock = alerts_client(sim, cfg, FakeEmitter()), TestClient(mock_api.app)
+    for method, path, body in [("get", "/v1/alerts/config", None), ("put", "/v1/alerts/config", {"enabled": True}),
+                               ("post", "/v1/alerts/test", None)]:
+        kwargs = {"json": body} if body is not None else {}
+        r, m = getattr(real, method)(path, **kwargs), getattr(mock, method)(path, **kwargs)
+        assert r.status_code == m.status_code == 200 and set(r.json()) == set(m.json()), path
+    bad = {"webhook_url": "http://example.com/hook"}
+    assert real.put("/v1/alerts/config", json=bad).status_code == mock.put("/v1/alerts/config", json=bad).status_code
+    mock_api.seed()
+
+
+def test_with_fojles_real_emitter_a_put_changes_delivery_and_the_test_is_signed(sim, cfg, monkeypatch):
+    """The real integrations/alerts/emitter.py, with its HTTP call replaced (no network)."""
+    import hashlib
+    import hmac
+
+    from integrations.alerts import emitter
+
+    monkeypatch.setattr(emitter, "_overrides", {})   # a fresh override, put back after the test
+    monkeypatch.setattr(emitter, "settings", replace(emitter.settings, **ALERTS))
+    sent = []
+
+    class Reply:
+        status_code = 204
+
+    def post(url, content, headers, timeout, follow_redirects):
+        sent.append({"url": url, "body": content, "headers": headers, "timeout": timeout})
+        return Reply()
+
+    monkeypatch.setattr(emitter.httpx, "post", post)
+    c = alerts_client(sim, cfg, emitter)
+    new = "https://other.example.invalid/hook/ANOTHER-SECRET"
+    assert c.put("/v1/alerts/config", json={"webhook_url": new, "min_severity": "critical"}).status_code == 200
+    assert emitter._configuration()[1:3] == (new, "critical")
+    result = c.post("/v1/alerts/test")
+    assert result.json() == {"ok": True, "status": 204, "error": ""}   # sent although alerts are disabled
+    assert_masked(result)
+    assert len(sent) == 1 and sent[0]["url"] == new and sent[0]["timeout"] == 3.0
+    signature = hmac.new(b"FAKEKEY-webhook-secret", sent[0]["body"], hashlib.sha256).hexdigest()
+    assert sent[0]["headers"]["X-CS-Signature"] == signature
+    assert c.put("/v1/alerts/config", json={"webhook_url": "http://example.com/x"}).status_code == 400
+    assert emitter._configuration()[1] == new

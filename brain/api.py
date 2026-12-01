@@ -10,7 +10,7 @@ import logging
 import time
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -25,6 +25,7 @@ from brain import budget as brain_budget
 from brain import explain as brain_explain
 from brain import postmortem as brain_postmortem
 from brain import similar as brain_similar
+from brain.alert_settings import AlertSettings, AlertsUnavailable, BadAlertConfig
 from brain.policy import Policy
 from brain.policy_reload import PolicyManager
 from brain.policy_schema import validate_yaml as policy_schema_validate
@@ -137,7 +138,8 @@ def _burn_rates(store) -> dict[str, float]:
 
 def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
                policy_manager: Optional[PolicyManager] = None,
-               injection_gate: Optional[service.InjectionGate] = None) -> FastAPI:
+               injection_gate: Optional[service.InjectionGate] = None,
+               alert_emitter: Optional[Any] = None) -> FastAPI:
     app = FastAPI(title="CloudSentinel C2 API", version=f"contract-{CONTRACT_VERSION}",
                   description="Command & Control for AI agent fleets: observe, pause, heal, kill.")
 
@@ -169,6 +171,10 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
         deny_threshold=cfg.security_deny_threshold,
         enabled=cfg.security_enabled,
         redact_enabled=cfg.security_redact_enabled)
+
+    # TM-4: the alert settings. Delivery is Fojle's emitter; the API changes and tests it through
+    # the emitter only (a test passes a fake emitter).
+    alert_settings = AlertSettings(cfg, alert_emitter)
 
     def live_policy() -> Policy:
         """The policy that is in force right now (it can change under us — A5)."""
@@ -295,6 +301,27 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
     @app.get("/v1/judge/providers", dependencies=[Depends(auth)])
     def judge_providers() -> dict:
         return brain_similar.providers(cfg, judge)
+
+    @app.get("/v1/alerts/config", dependencies=[Depends(auth)])
+    def get_alert_config() -> dict:
+        return alert_settings.view()
+
+    @app.put("/v1/alerts/config", dependencies=[Depends(auth)])
+    def put_alert_config(body: Any = Body(default=None)) -> dict:
+        """A runtime change in this process only (a restart goes back to .env). Never the secret."""
+        try:
+            return alert_settings.update(body)
+        except BadAlertConfig as exc:
+            raise HTTPException(400, str(exc))
+        except AlertsUnavailable as exc:
+            raise HTTPException(501, str(exc))
+
+    @app.post("/v1/alerts/test", dependencies=[Depends(auth)])
+    def test_alert() -> dict:
+        try:
+            return alert_settings.send_test()
+        except AlertsUnavailable as exc:
+            raise HTTPException(501, str(exc))
 
     @app.get("/v1/budgets", dependencies=[Depends(auth)])
     def budgets() -> dict:
