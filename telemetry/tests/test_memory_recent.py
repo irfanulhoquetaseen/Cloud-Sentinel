@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from datetime import datetime, timezone
 
 import pytest
 
@@ -25,21 +26,21 @@ class FakeClient:
         self.rows[row["doc_id"]] = row
         return SimpleNamespace(execute=lambda: None)
 
-    def select(self, columns):
-        self.calls.append(("select", columns))
-        return self
-
-    def order(self, column, **kwargs):
-        self.calls.append(("order", column, kwargs))
-        return self
-
-    def limit(self, count):
-        self.count = count
+    def rpc(self, name, params):
+        assert name == "list_recent_memory"
+        self.calls.append((name, params))
+        self.count = params["p_limit"]
         return self
 
     def execute(self):
         rows = sorted(self.rows.values(), key=lambda row: row["doc_id"])
-        rows.sort(key=lambda row: row["created_at"], reverse=True)
+        def instant(row):
+            try:
+                dt = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+                return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+            except (ValueError, OverflowError):
+                return datetime.min.replace(tzinfo=timezone.utc)
+        rows.sort(key=instant, reverse=True)
         return SimpleNamespace(data=[{key: row[key] for key in MemoryDoc.__dataclass_fields__}
                                      for row in rows[:self.count]])
 
@@ -65,8 +66,20 @@ def test_recent_orders_limits_and_returns_documents(store):
     assert store.list_recent(0) == []
     assert store.list_recent(-1) == []
     if isinstance(store, SupabaseMemoryStore):
-        assert ("order", "created_at", {"desc": True, "nullsfirst": False}) in store.client.calls
-        assert ("order", "doc_id", {}) in store.client.calls
+        assert ("list_recent_memory", {"p_limit": 2}) in store.client.calls
+
+
+def test_recent_orders_instants_not_offset_text(store):
+    items = [doc("older", "2026-12-01T10:00:00+02:00"),
+             doc("newer", "2026-12-01T09:00:00Z"),
+             doc("tie-b", "2026-12-01T04:00:00-05:00"),
+             doc("tie-a", "2026-12-01T09:00:00"),
+             doc("micro", "2026-12-01T09:00:00.000001Z"),
+             doc("invalid", "not-a-timestamp")]
+    for item in items:
+        store.index_doc(item)
+    assert [item.doc_id for item in store.list_recent()] == ["micro", "newer", "tie-a", "tie-b", "older", "invalid"]
+    assert [item.doc_id for item in store.list_recent(2)] == ["micro", "newer"]
 
 
 def test_public_recent_respects_feature_flag(monkeypatch):
