@@ -11,13 +11,17 @@ as `cloudsentinel-mcp`. The in-repo `brain/mcp_server.py` is a thin wrapper, so
 ## Install
 
 ```bash
-pip install ./brain/mcp_pkg
+pip install cloudsentinel-mcp        # from PyPI
+pip install ./brain/mcp_pkg          # or from a clone of the repo
 cloudsentinel-mcp --help
 ```
 
-The package needs only `httpx` and `mcp` at runtime — it does not import the CloudSentinel
-repo, so it can be installed on its own (on a laptop, in Claude Desktop, in a container
-that has never seen this codebase).
+Version 0.8.0 is not on PyPI yet, so for now install from a clone.
+
+The package needs only `httpx`, `mcp` and `uvicorn` (for `--http`) at runtime. It does not
+import the CloudSentinel repo, so it can be installed on its own (on a laptop, in Claude
+Desktop, in a container that has never seen this codebase). It needs a running CloudSentinel
+API: set `CS_API_URL` to it.
 
 ## Configure
 
@@ -58,7 +62,10 @@ it behind an HTTPS proxy, or the token can be read on the way.
 
 ### Claude Desktop
 
-`claude_desktop_config.json`:
+Open `claude_desktop_config.json` (Settings → Developer → Edit Config). It is at
+`%APPDATA%\Claude\claude_desktop_config.json` on Windows and
+`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS. Add this, then
+quit Claude Desktop completely and open it again:
 
 ```json
 {
@@ -71,13 +78,49 @@ it behind an HTTPS proxy, or the token can be read on the way.
 }
 ```
 
+If you installed into a virtual environment, Claude Desktop will not find the command by name:
+use its full path as `command` (`where cloudsentinel-mcp` on Windows, `which cloudsentinel-mcp`
+elsewhere; in JSON write each `\` as `\\`). If the API has a token, add `CS_API_TOKEN` to `env`.
+
 ### Claude Code
 
 ```bash
-claude mcp add cloudsentinel -- cloudsentinel-mcp
-# or, with the repo checkout instead of the installed package:
-claude mcp add cloudsentinel -- python -m brain.mcp_server
+claude mcp add cloudsentinel -e CS_API_URL=http://localhost:8000 -- cloudsentinel-mcp
+claude mcp list        # cloudsentinel should show as connected
 ```
+
+Add `-e CS_MCP_READONLY=true` before the `--` for a client that may only look.
+
+### Remote HTTP
+
+On the machine that runs the server, set a long random token. This makes one:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+```bash
+export CS_API_TOKEN="<your-token>"          # PowerShell: $env:CS_API_TOKEN = "<your-token>"
+cloudsentinel-mcp --http --host 0.0.0.0 --port 8765 --api-url http://localhost:8000
+```
+
+From a clone, `python -m brain.mcp_server` takes the same options. If the CloudSentinel API
+uses a token, it must be the same one: the server sends `CS_API_TOKEN` to the API.
+
+The endpoint is `/mcp`. The server speaks plain HTTP, so put an HTTPS proxy in front of it and
+do not let other machines reach port 8765 directly. If the proxy is on the same machine and you
+bind `--host 127.0.0.1` instead, the proxy must send `Host: 127.0.0.1:8765`, because a local
+bind refuses other host names.
+
+On the other machine, with Claude Code:
+
+```bash
+claude mcp add --transport http cloudsentinel https://your-host.example/mcp --header "Authorization: Bearer <your-token>"
+```
+
+Anyone with the token can operate the fleet. Add `--readonly` to the server for clients that
+may only look. This setup uses a fixed token, not OAuth, so it only works with clients that
+can send their own `Authorization` header.
 
 ### Codex
 

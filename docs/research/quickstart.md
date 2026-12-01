@@ -80,4 +80,4 @@ server that answers nothing at all.
 | Package | Version | Installs from |
 | --- | --- | --- |
 | `cloudsentinel` | 0.3.0 | `./telemetry/sdk` |
-| `cloudsentinel-mcp` | 0.7.0 | `./brain/mcp_pkg` |
+| `cloudsentinel-mcp` | 0.8.0 | `./brain/mcp_pkg` |
