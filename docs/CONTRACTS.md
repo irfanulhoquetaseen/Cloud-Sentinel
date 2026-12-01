@@ -46,9 +46,10 @@ Tests live **inside the owner's folder**: `brain/tests/`, `telemetry/tests/`, `e
 | Var | Default | Used by | Meaning |
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | "" | brain | Claude judge. Empty → fallback judge |
-| `JUDGE_PROVIDER` | `auto` | brain | `auto` (claude if key, else gemini if key, else fallback) · `claude` · `gemini` · `fallback` |
+| `JUDGE_PROVIDER` | `auto` | brain | `auto` (claude if key, else gemini if key, else fallback) · `claude` · `gemini` · `ollama` · `openai_compat` · `fallback`. `auto` never picks `ollama` or `openai_compat` |
 | `CLAUDE_MODEL` | `claude-haiku-5-5` | brain | judge model |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | "", `gemini-3.8-flash` | brain | optional judge |
+| `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY`, `OPENAI_COMPAT_MODEL` *(final round, TM-2)* | "", "", "" | brain | judge for any OpenAI-compatible service (OpenAI, DeepSeek, Groq, OpenRouter), used only with `JUDGE_PROVIDER=openai_compat`. The base URL is the part before `/chat/completions`. The key is secret: never log it |
 | `SUPABASE_URL`, `SUPABASE_KEY` | "" | store | both set → Supabase, else SQLite |
 | `LOCAL_DB_PATH` | `data/cloudsentinel.db` | store | SQLite file |
 | `CS_API_URL` | `http://localhost:8000` | dashboard, sdk, mcp | where the C2 API is |
@@ -978,7 +979,7 @@ case-insensitive. An empty embedding model selects the provider's default model.
 | `CS_EMBED_MODEL` | `embed_model` | empty |
 | `CS_MEMORY_K` | `memory_k` | `3` |
 | `CS_MEMORY_MIN_SCORE` | `memory_min_score` | `0.15` |
-| `OLLAMA_URL` | `ollama_url` | `http://localhost:11434` |
+| `OLLAMA_URL` | `ollama_url` | `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | `ollama_model` | `qwen2.5:3b` |
 | `CS_EMBED_TIMEOUT_SECONDS` | `embed_timeout_seconds` | `5` |
 

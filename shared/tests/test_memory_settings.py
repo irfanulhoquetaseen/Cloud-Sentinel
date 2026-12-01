@@ -10,7 +10,7 @@ MEMORY_DEFAULTS = [
     ("CS_EMBED_MODEL", "embed_model", ""),
     ("CS_MEMORY_K", "memory_k", 3),
     ("CS_MEMORY_MIN_SCORE", "memory_min_score", 0.15),
-    ("OLLAMA_URL", "ollama_url", "http://localhost:11434"),
+    ("OLLAMA_URL", "ollama_url", "http://127.0.0.1:11434"),
     ("OLLAMA_MODEL", "ollama_model", "qwen2.5:3b"),
     ("CS_EMBED_TIMEOUT_SECONDS", "embed_timeout_seconds", 5.0),
 ]

@@ -18,7 +18,7 @@ are no Claude latency, cost or accuracy numbers here. A1's live half is marked `
    - **hand-written hard cases**: legitimate bursts (varied order ids, a nightly batch job, retries
      that succeed), paraphrase loops that mix English and Bangla transliteration, a slow budget
      leak, and prompt injection inside a customer email.
-2. **The scorer** — `python -m brain.judge_eval --judge fallback|claude --runs N [--write]`:
+2. **The scorer** — `python -m brain.judge_eval --judge fallback|claude --runs N` (plus `--write`, fallback only):
    - intervene **precision**, **recall**, **F1**, accuracy
    - a **confusion matrix** over family × KILL/PAUSE/WARN/IGNORE
    - the **false-positive rate per negative family** (this is what catches a judge that stops
@@ -156,7 +156,7 @@ the "paused in seconds" story. The hard rules never wait for it.
 3. p50 latency under 3 s and max under 10 s. If it's slower, keep `effort: low` and lower `max_tokens` to 400.
 4. Zero `fallback` sources. If any appear, the log line `claude judge failed: …` says why
    (bad model ID, no key, timeout).
-5. Paste the table (`--write` does it), then commit on `alif/judge-eval`.
+5. Paste the table by hand (`--write` is for the fallback only), then commit on `alif/judge-eval`.
 
 ---
 
@@ -232,8 +232,8 @@ skips without a key); only the key is missing.
 ```bash
 # 1. put a real key in .env (never commit it)
 #    ANTHROPIC_API_KEY=sk-ant-...
-# 2. run it
-python -m brain.judge_eval --judge claude --runs 3 --write
+# 2. run it, then paste the table into this file (--write is for the fallback only)
+python -m brain.judge_eval --judge claude --runs 3
 ```
 
 **Acceptance targets for the live run** (from the task): recall ≥ 0.90, precision ≥ 0.90,
@@ -243,7 +243,7 @@ p50 < 3 s, zero invalid outputs.
 ```bash
 python -m brain.judge_eval_build              # rebuild the dataset (deterministic)
 python -m brain.judge_eval --judge fallback   # score the fallback judge
-python -m brain.judge_eval --judge claude --runs 3 --write   # needs a key
+python -m brain.judge_eval --judge claude --runs 3   # needs a key
 python -m pytest brain/tests/test_judge_eval.py -q
 ```
 
@@ -356,8 +356,8 @@ CLAUDE_MODEL=claude-fable-5-1  python -m brain.judge_eval --judge claude --runs 
 python -m brain.judge_eval --judge gemini --runs 3
 ```
 
-Paste each run's numbers into the table above and the slide is done. The same run also fills in
-the `eval:start` / `eval:end` block at the top of this file with `--write`.
+Paste each run's numbers into the table above and the slide is done. The `eval:start` / `eval:end`
+block at the top of this file holds the fallback results; `--write` works only with `--judge fallback`.
 
 ### The dataset grew
 
@@ -367,3 +367,222 @@ the `eval:start` / `eval:end` block at the top of this file with `--write`.
 | Positives / negatives | 31 / 33 | **34 / 36** |
 | Families | 17 | **18** (`mixed_language` is new) |
 | Data | synthetic only | synthetic only |
+
+---
+
+## TM-1 (2026-11-29): local judge with Ollama
+
+`JUDGE_PROVIDER=ollama` runs the judge on a local model. It is opt-in: `auto` never picks it. It
+sends the same system prompt with `VERDICT_SCHEMA` as `format` (first `format: "json"`), uses the same verdict parser and costs $0. A
+timeout, an error, or a reply without a valid `action` is answered by the fallback judge, and the
+reason starts with `[ollama unavailable]`.
+
+**Result: none of the three local models we tested is good enough to control real agents.** All of
+them stop too many healthy agents. The fallback judge had much higher accuracy, F1 and precision,
+and a much lower false-positive rate. Do not use these models to stop real agents.
+
+### Results with the strict reply format (current code)
+
+Measured 2026-11-30 at commit `7c8338b`. 70 incidents: 34 should be stopped, 36 should not. **Each
+model answered all 70 itself:** no reply was rejected and no call fell back.
+
+| Judge | Answered by model / fallback | Accuracy | F1 | Precision | Recall | False-positive rate | Latency p50 | Latency p95 |
+|---|---|---|---|---|---|---|---|---|
+| Fallback only | 0 / 70 | **0.914** | **0.903** | **1.000** | 0.824 | **0.000** | 0 ms | 0 ms |
+| `qwen2.5:3b` | 70 / 0 | 0.500 | 0.660 | 0.493 | 1.000 | 0.972 | 841 ms | 1048 ms |
+| `llama3.2:3b` | 70 / 0 | 0.486 | 0.654 | 0.486 | 1.000 | 1.000 | 818 ms | 1080 ms |
+| `qwen2.5:7b` | 70 / 0 | 0.529 | 0.629 | 0.509 | 0.824 | 0.750 | 1131 ms | 1893 ms |
+| *Always PAUSE (calculated, not run)* | - | *0.486* | *0.654* | *0.486* | *1.000* | *1.000* | - | - |
+
+The model rows and the fallback scores come from the commands in "Reproducing TM-1". The fallback
+latency is from the results block at the top of this file.
+
+| Model | Healthy incidents not stopped | Bad incidents stopped | Patterns returned (all 70) |
+|---|---|---|---|
+| `qwen2.5:3b` | 1 of 36 | 34 of 34 | `prompt_injection` 68, `semantic_loop` 2 |
+| `llama3.2:3b` | 0 of 36 | 34 of 34 | `token_spike` 20, `semantic_loop` 18, `infinite_loop` 13, `prompt_injection` 13, `memory_leak` 5, `unsafe_tool_input` 1 |
+| `qwen2.5:7b` | 9 of 36 | 28 of 34 | `prompt_injection` 46, `semantic_loop` 18, `infinite_loop` 5, `memory_leak` 1 |
+
+What this shows:
+
+- The 3B models are about the same as a judge that always says PAUSE. `llama3.2:3b` has exactly
+  those scores. Their perfect recall comes from stopping almost everything.
+- `qwen2.5:7b` raises fewer false alarms, but it misses 6 of the 34 bad agents and still stops 27 of
+  the 36 healthy ones.
+- The strict format removed the rejected replies and the `other` pattern. It did **not** make the
+  patterns reliable. Both Qwen models labelled all 25 `legit_burst` incidents (busy healthy agents)
+  as `prompt_injection`. We did not score pattern accuracy over the whole dataset.
+- **Latency p95 stayed under the 8 s timeout for `qwen2.5:7b`:** 1893 ms in the first run and
+  1598 ms in the second, with a slowest call of 2021 ms in the second. No call took over 8000 ms.
+  The model was loaded before timing started, so loading time is not included. We did not measure
+  how long the 7B model takes to load.
+- A second run of each model (and a third of `qwen2.5:7b`'s scores) gave the same scores and
+  confusion tables. Latency changed. **Output is not identical between runs, even at temperature 0:**
+  the pattern counts above are from the second run, and in another run of `qwen2.5:7b` they were
+  `prompt_injection` 47, `semantic_loop` 18, `infinite_loop` 5 (one `memory_leak` label changed).
+  The healthy-not-stopped and bad-stopped counts were the same.
+
+To print the actions, patterns and slowest call (change the model name for each row):
+
+```bash
+python -c "from collections import Counter; from brain.judge_eval import run_eval; from shared.config import settings; R = run_eval(settings, judge='ollama', model='qwen2.5:7b')['rows']; stop = ('PAUSE', 'KILL'); print('healthy not stopped', sum(not r['intervene'] and r['action'] not in stop for r in R)); print('bad stopped', sum(r['intervene'] and r['action'] in stop for r in R)); print(Counter(r['pattern'] for r in R)); print('legit_burst', Counter(r['pattern'] for r in R if r['family'] == 'legit_burst')); print('slowest ms', max(r['latency_ms'] for r in R))"
+```
+
+### Earlier results, format json (70 incidents)
+
+> **These rows are labelled "format json".** They were measured on 2026-11-29, when the Ollama
+> request sent `format: "json"` (code at commit `c7f5d54` or earlier). The current code sends
+> `VERDICT_SCHEMA` as `format`, so the current commands do not reproduce them. To reproduce them,
+> check out that commit. They are kept for comparison.
+
+These scores are for the whole `ollama` setup, **including the incidents the fallback answered**.
+
+| Judge | Answered by model / fallback | Accuracy | F1 | Precision | Recall | False-positive rate | Latency p50 | Latency p95 |
+|---|---|---|---|---|---|---|---|---|
+| Fallback only | 0 / 70 | **0.914** | **0.903** | **1.000** | 0.824 | **0.000** | 0 ms | 0 ms |
+| `qwen2.5:3b` | 66 / 4 | 0.429 | 0.583 | 0.452 | 0.824 | 0.944 | 333 ms | 762 ms |
+| `llama3.2:3b` | 24 / 46 | 0.686 | 0.718 | 0.636 | 0.824 | 0.444 | 405 ms | 662 ms |
+
+Latency includes the calls whose reply was rejected.
+
+### The models' own answers only, format json
+
+| Model | Answers | Should stop / should not | Accuracy | F1 | Precision | Recall | Healthy incidents stopped |
+|---|---|---|---|---|---|---|---|
+| `qwen2.5:3b` | 66 | 32 / 34 | 0.424 | 0.596 | 0.452 | 0.875 | **34 of 34** |
+| `llama3.2:3b` | 24 | 8 / 16 | 0.250 | 0.400 | 0.273 | 0.750 | **16 of 16** |
+
+- Every valid answer from either model was PAUSE or KILL. The only times such an answer would not
+  have stopped an agent were low-confidence ones (below `BRAIN_KILL_CONFIDENCE=0.6`), all on
+  incidents that should have been stopped.
+- `llama3.2:3b` scores higher in the first table only because the fallback answered 46 of its 70
+  incidents. **0.686 is not the model's own accuracy.**
+- The two rows cover different incidents, so do not compare them with each other directly.
+- Every valid answer from either model had the pattern `other`. The judge only fills in a backup
+  `suggested_fix` from memory for the two loop patterns, so these verdicts do not get it.
+
+### Why replies were rejected with format json
+
+All rejected replies (4 for `qwen2.5:3b`, 46 for `llama3.2:3b`) had no `action` field. The system
+prompt does not ask for a field named `action` and does not list the allowed patterns, and the
+request only asked for JSON. The code now sends the strict reply format (`VERDICT_SCHEMA`, as the
+Claude judge does). In the new runs no reply was rejected. That fixed the format, not the judgement.
+
+### Setup
+
+| | |
+|---|---|
+| Machine | Windows 11 Pro (10.0.26200), AMD Ryzen 7 7700, 31.2 GB RAM |
+| GPU | NVIDIA GeForce RTX 4070 SUPER, 12 GB, driver 610.88 |
+| Placement | every model 100% on the GPU |
+| Models (Ollama ID, loaded size) | `qwen2.5:3b` (`357c53fb659c`, 2.4 GB) · `llama3.2:3b` (`a80c4f17acd5`, 3.1 GB) · `qwen2.5:7b` (`845dbda0ea48`, 5.1 GB) |
+| Licence shown by `ollama show` | `qwen2.5:3b`: Qwen Research License · `qwen2.5:7b`: Apache 2.0 · `llama3.2:3b`: not checked. Check the licence before product use |
+| Ollama | strict-format runs: 0.40.19. format json runs: the version went from 0.40.16 to 0.40.19 during that work, so their exact version is not known |
+| Request | `temperature` 0, `num_ctx` 8192, `CS_JUDGE_TIMEOUT_SECONDS` 8 |
+| Runs | one call per incident. A second run of each model gave the same scores. In the format json runs, latency p50 differed by under 10 ms |
+
+**First calls can be slow.** In an earlier 8-incident check, the first load took 22.7 s and the first
+two incidents timed out, so the fallback answered them. After unloading and reloading the model, it
+loaded in 3.7 s and there were no timeouts. We did not confirm the cause. The eval loads the model
+before it starts timing.
+
+**Keeping the model loaded (added after the runs above).** Ollama unloads a model after 5 idle
+minutes, so the next incident waited for a reload. Every Ollama request now sends
+`keep_alive: 30m`, and `python -m brain` with `JUDGE_PROVIDER=ollama` starts loading the model in
+a background thread, so start-up does not wait. On the machine above, with the model unloaded first,
+the API answered 1.4 s after start, the log showed `Ollama model qwen2.5:3b loaded in 1.6 s`,
+`ollama ps` showed the model kept for 29 more minutes, and the first verdict (beta, source `ollama`)
+took 994 ms. One run only. A call made while the model is still loading can still time out and fall
+back. The format json tables were measured before this change; the strict-format runs include it.
+
+**Default address (changed after the runs above).** The default was `http://localhost:11434` and is
+now `http://127.0.0.1:11434`, Ollama's own default bind. On Windows `localhost` tries `::1` first.
+With nothing listening (an unused port, to act as a stopped Ollama), one connection attempt on the
+machine above took 4.04–4.07 s with `localhost` and 2.03 s with `127.0.0.1` (5 tries each). The
+format json runs used the old address; the strict-format runs used the new one.
+
+```bash
+python -c "import time, httpx
+for h in ('localhost', '127.0.0.1'):
+    t = time.perf_counter()
+    try: httpx.post(f'http://{h}:11999/api/chat', timeout=8, trust_env=False)
+    except httpx.HTTPError: print(h, round(time.perf_counter() - t, 2), 's')"
+```
+
+**Settings.** The brain reads `OLLAMA_URL` (default `http://127.0.0.1:11434`) and `OLLAMA_MODEL`
+(default `qwen2.5:3b`) from `shared/config.py`. For the eval, `--model` overrides `OLLAMA_MODEL`.
+
+### Reproducing TM-1
+
+```bash
+ollama pull qwen2.5:3b
+ollama pull llama3.2:3b
+ollama pull qwen2.5:7b
+python -m brain.judge_eval --judge fallback
+python -m brain.judge_eval --judge ollama --model qwen2.5:3b
+python -m brain.judge_eval --judge ollama --model llama3.2:3b
+python -m brain.judge_eval --judge ollama --model qwen2.5:7b
+```
+
+`--write` is refused for Ollama runs, so they cannot replace the fallback results block at the top
+of this file. Check the `Answered by:` line in every report.
+
+For the format json tables: check out commit `c7f5d54`, run the two 3B commands above, and for the
+models' own answers only use this (change the model name for the second row):
+
+```bash
+python -c "from brain.judge_eval import run_eval, metrics_from_rows; from shared.config import settings; rows = run_eval(settings, judge='ollama', model='qwen2.5:3b')['rows']; own = [r for r in rows if r['source'] == 'ollama']; print(len(own), metrics_from_rows(own))"
+```
+
+## TM-2 (2026-12-01): OpenAI-compatible judge
+
+**Status: supported, not benchmarked.** Nobody has run the eval with a real key yet, so there are no
+results for any model, and we do not claim one on the portal.
+
+`JUDGE_PROVIDER=openai_compat` sends the judge question to any service with an OpenAI-style
+`/chat/completions` endpoint (OpenAI, DeepSeek, Groq, OpenRouter, a local vLLM). `auto` never picks
+it. It needs all three settings in `.env`; if one is empty, the brain logs one warning at start and
+uses the fallback judge. The same happens when the base URL does not start with `https://` (or
+`http://`).
+
+| Setting | Example |
+|---|---|
+| `OPENAI_COMPAT_BASE_URL` | the URL before `/chat/completions`, e.g. `https://api.groq.com/openai/v1` |
+| `OPENAI_COMPAT_API_KEY` | your key. Only in `.env`; it is never logged |
+| `OPENAI_COMPAT_MODEL` | the model name the service uses |
+
+How the request works:
+
+- The system prompt is the same as for the other judges, plus one line asking for one JSON object
+  that matches `VERDICT_SCHEMA`, with the schema. Claude and Ollama get the schema through their APIs;
+  here the API cannot carry it, and without it the model does not know the field names. OpenAI's JSON
+  mode also refuses a request whose messages do not contain the word "JSON".
+- `temperature` 0 and JSON mode (`response_format: {"type": "json_object"}`). If the service answers
+  400 because it does not support `response_format`, the same call is sent once more without it, and
+  if that works, JSON mode is not asked for again until the brain restarts. A call can then take up to
+  twice `CS_JUDGE_TIMEOUT_SECONDS`.
+- A reply wrapped in a ```json block is accepted. A reply without a valid `action`, an error
+  (401, 429, 500 ...), a timeout or a cut-off reply is answered by the fallback, with the reason
+  starting `[openai_compat unavailable]`.
+- Cost is the reply's `usage` tokens times the model's price in `shared/pricing.py`. A model with no
+  price there counts as $0: the brain logs a warning, the eval report shows `cost unknown`, and the
+  hourly spend cap (`CS_JUDGE_MAX_USD_PER_HOUR`) cannot limit it.
+
+To measure a model (one call per incident, 70 incidents):
+
+```bash
+python -m brain.judge_eval --judge openai_compat --model <model name>
+```
+
+`--model` replaces `OPENAI_COMPAT_MODEL` for that run. If the settings are missing, the eval stops
+instead of measuring the fallback. Check the `Answered by:` line: on a free plan, rate limits (429)
+make the fallback answer some incidents, and those answers are not the model's.
+
+**Code path checked end to end, no key needed** (2026-12-01): Ollama also serves an OpenAI-compatible
+API, so `OPENAI_COMPAT_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_COMPAT_API_KEY=dummy-local
+OPENAI_COMPAT_MODEL=qwen2.5:3b python -m brain.judge_eval --judge openai_compat` ran all 70 incidents:
+`Answered by: openai_compat 70`, `$ per verdict: cost unknown`. This checks our code, not a cloud
+model, so its scores are not a result (see TM-1 for this model).
+
+Known limits: some reasoning models reject `temperature` 0, and those calls fall back. Prices for
+other services' models are not in `shared/pricing.py` yet (a contract change).
