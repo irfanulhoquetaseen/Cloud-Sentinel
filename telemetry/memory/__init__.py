@@ -68,6 +68,16 @@ class SqliteMemoryStore:
             row = self.db.execute("SELECT * FROM memory_docs WHERE doc_id=?", (doc_id,)).fetchone()
         return None if row is None else MemoryDoc(**{name: row[name] for name in MemoryDoc.__dataclass_fields__})
 
+    def list_recent(self, limit: int = 20) -> list[MemoryDoc]:
+        """Read the newest documents, with a stable tie-breaker."""
+        if limit <= 0:
+            return []
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT doc_id, kind, agent_id, pattern, text, fix, outcome, created_at "
+                "FROM memory_docs ORDER BY created_at DESC, doc_id ASC LIMIT ?", (limit,)).fetchall()
+        return [MemoryDoc(**dict(row)) for row in rows]
+
     def commit_event_document(self, doc: MemoryDoc, item_id: int, token: str) -> bool:
         """Fence the document write and event acknowledgement in one transaction."""
         vector = self.embedder.vector(doc.text)
@@ -204,6 +214,14 @@ class SupabaseMemoryStore:
             ",".join(MemoryDoc.__dataclass_fields__)).eq("doc_id", doc_id).limit(1).execute().data
         return MemoryDoc(**rows[0]) if rows else None
 
+    def list_recent(self, limit: int = 20) -> list[MemoryDoc]:
+        """Read the newest documents without fetching embeddings."""
+        if limit <= 0:
+            return []
+        rows = (self.client.table("memory_docs").select(",".join(MemoryDoc.__dataclass_fields__))
+                .order("created_at", desc=True, nullsfirst=False).order("doc_id").limit(limit).execute().data or [])
+        return [MemoryDoc(**row) for row in rows]
+
     def index_postmortem(self, doc: MemoryDoc) -> None:
         """Embed all chunks, then replace them in one database transaction."""
         from .chunking import chunk_doc
@@ -265,6 +283,13 @@ def index_postmortem(doc: MemoryDoc) -> None:
     if not getattr(settings, "memory_enabled", False):
         return
     get_store().index_postmortem(doc)
+
+
+def list_recent(limit: int = 20) -> list[MemoryDoc]:
+    """Return the newest memory documents when incident memory is enabled."""
+    if not getattr(settings, "memory_enabled", False) or limit <= 0:
+        return []
+    return get_store().list_recent(limit)
 
 
 def on_event(event: dict) -> bool:
