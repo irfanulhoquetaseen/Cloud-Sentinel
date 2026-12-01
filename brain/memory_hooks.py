@@ -1,6 +1,7 @@
 """Best-effort bridge from completed brain events to incident memory."""
 import json
 import logging
+from dataclasses import asdict
 
 from shared.config import settings
 from shared.contracts import postmortem_markdown, utc_now_iso
@@ -52,19 +53,39 @@ def healed(verdict_id, patch, config=None) -> None:
         log.warning("Could not queue heal memory")
 
 
-def postmortem(report: dict, config=None) -> None:
+def request_postmortem(incident_id: int, store, config=None) -> None:
+    cfg = config or settings
+    if not getattr(cfg, "memory_enabled", False):
+        return
+    try:
+        store.request_postmortem_memory(incident_id)
+        from telemetry.memory.events import start as start_worker
+        start_worker()._wake.set()
+    except Exception as exc:
+        raise RuntimeError("Postmortem memory event was not durably accepted") from exc
+
+
+def postmortem_doc(report: dict):
+    from telemetry.memory import MemoryDoc
+    root = report.get("root_cause") or {}
+    return MemoryDoc(f"postmortem:{report['incident_id']}", "postmortem", report.get("agent_id"),
+                     root.get("pattern"), postmortem_markdown(report), None, None, utc_now_iso())
+
+
+def postmortem(report: dict, store, config=None) -> None:
     cfg = config or settings
     if not getattr(cfg, "memory_enabled", False) or not report or not report.get("incident_id"):
         return
     try:
-        from telemetry.memory import MemoryDoc, on_event
-
-        root = report.get("root_cause") or {}
-        doc = MemoryDoc(f"postmortem:{report['incident_id']}", "postmortem", report.get("agent_id"),
-                        root.get("pattern"), postmortem_markdown(report), None,
-                        None, utc_now_iso())
-        if not on_event({"event": "postmortem", "doc": doc}):
-            raise RuntimeError("Postmortem memory event was not durably accepted")
+        from telemetry.memory.events import start as start_worker
+        doc = postmortem_doc(report)
+        store.write_postmortem_with_memory_event(report, asdict(doc))
+        # The durable transaction already committed. A worker can recover it
+        # on startup even if this process exits before waking the worker.
+        try:
+            start_worker()._wake.set()
+        except Exception:
+            log.warning("Postmortem saved; worker will recover its event on restart")
     except Exception as exc:
         log.warning("Could not queue postmortem memory")
         raise RuntimeError("Postmortem memory event was not durably accepted") from exc

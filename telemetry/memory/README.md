@@ -46,14 +46,17 @@ fenced by the lease token, and a late duplicate verdict cannot erase a heal.
 An interrupted claim can take up to five minutes to become available again.
 `events.flush()` waits for pending retries and can time out.
 
-Direct `on_event` submissions, including generated postmortems, perform a
-separate synchronous outbox write and are not atomic with another source write.
-Callers must check the returned acceptance result and must not use this path on
-the engine tick. With memory enabled, postmortem generation reports an error if
-the outbox does not accept the event; the caller can retry. A crash before a
-direct submission or loss of an ephemeral SQLite file can still lose an event.
-Use persistent SQLite storage; apply the Supabase migration before enabling this
-version, and verify its HTTP path on staging before the demo.
+With memory enabled, postmortem generation first durably records its intent,
+before building the report. After a crash, the worker rebuilds an accepted intent
+from the source alert. The completed report and its indexing event commit in one
+transaction; lease fencing prevents an expired worker from replacing a newer
+event. The API does not claim success if the outbox rejects the request. Retries
+can produce duplicate events, which are indexed using the same document IDs.
+Direct `on_event` submissions remain separate writes; callers must check their
+acceptance and must not use them on the engine tick. The crash recovery above
+requires the source alert and a persistent database to remain available.
+Apply `20261201152025_fj3_postmortem_outbox.sql` on Supabase before deploying
+this version. SQLite files on ephemeral storage cannot provide restart durability.
 
 With the migration applied to a designated staging database, set
 `CS_TEST_SUPABASE_URL`, `CS_TEST_SUPABASE_REF`, and `CS_TEST_SUPABASE_KEY` in a
