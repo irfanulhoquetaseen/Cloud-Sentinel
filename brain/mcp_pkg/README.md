@@ -43,9 +43,14 @@ shuts down instead of serving it. The API then requires the token on every reque
 
 ## Tools
 
+**18 tools**: 11 read and 7 write.
+
 **Read** — `list_agents`, `get_agent`, `explain_agent`, `get_memory`,
 `list_pending_tool_calls`, `get_roi_report`, `get_policy`, `validate_policy`,
-`list_heal_proposals`.
+`list_heal_proposals`, `get_tool_risk`, `find_similar_incidents`.
+
+`find_similar_incidents(agent_id | text, k=3)` returns past incidents like this one and what fixed
+them. It needs incident memory on the CloudSentinel server (`CS_MEMORY_ENABLED=true`).
 
 **Write** — `pause_agent`, `resume_agent`, `kill_agent`, `set_budget`, `edit_memory`,
 `decide_tool_call`, `decide_heal`.

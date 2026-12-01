@@ -27,6 +27,8 @@ from mcp.server.mcpserver.exceptions import ToolError as _SdkToolError
 MAX_AGENT_ID = 64
 MAX_REASON = 500
 MAX_YAML = 200_000
+MAX_QUERY = 500                  # the API's limit for ?q= on /v1/memory/search
+MAX_SIMILAR_K = 10
 MAX_CONTENT_BYTES = 64_000        # the same limit the API enforces on a memory write
 MAX_MEMORY_KEYS = 100
 MAX_CALL_ID = 2 ** 31
@@ -144,6 +146,25 @@ def check_yaml(yaml: Any) -> str:
     return yaml
 
 
+def check_query(text: Any) -> str:
+    """Free text for a memory search: not empty, and no longer than the API accepts."""
+    if not isinstance(text, str):
+        raise ToolError("text must be a string", "text")
+    value = text.strip()
+    if not value:
+        raise ToolError("text must not be empty", "text")
+    if len(value) > MAX_QUERY:
+        raise ToolError(f"text must be at most {MAX_QUERY} characters", "text")
+    return value
+
+
+def check_k(k: Any) -> int:
+    """How many incidents to return: a whole number from 1 to 10."""
+    if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= MAX_SIMILAR_K:
+        raise ToolError(f"k must be a whole number from 1 to {MAX_SIMILAR_K}", "k")
+    return k
+
+
 # ── rate limit ───────────────────────────────────────────────────────────────
 class RateLimiter:
     """
@@ -203,5 +224,5 @@ def read_only_tools(all_tools: Iterable[str], destructive_tools: Iterable[str]) 
 
 
 __all__ = ["ToolError", "RateLimiter", "check_agent_id", "check_reason", "check_choice",
-           "check_positive_id", "check_number", "check_content", "check_yaml",
+           "check_positive_id", "check_number", "check_content", "check_yaml", "check_query", "check_k",
            "tool_is_allowed", "read_only_tools"]
