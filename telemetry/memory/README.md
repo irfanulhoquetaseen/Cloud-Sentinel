@@ -116,3 +116,21 @@ The SQL exercises PostgreSQL privileges and the RPC directly; it does not test
 the HTTP Data API or claim keyword-score parity across different search engines.
 RLS has no public policies on `memory_docs`: server-side service-role access is
 intentional, while anonymous and authenticated callers cannot execute the RPC.
+
+### HTTP Data API check
+
+To test the actual Python Supabase client against a designated staging project,
+set `CS_TEST_SUPABASE_URL`, `CS_TEST_SUPABASE_REF` (the project reference) and
+`CS_TEST_SUPABASE_KEY` (a server-side service-role or secret key) in a private
+process environment, then run:
+
+```bash
+python -m pytest -q telemetry/tests/test_memory_http_staging.py
+```
+
+The test skips when any setting is missing and rejects a URL that does not match
+the supplied project reference. It indexes two isolated UUID-namespaced synthetic
+documents, calls the real hybrid RPC through the Data API, checks filtering and
+scores, and deletes its own rows in a `finally` block. A failed cleanup fails the
+test; check the reported IDs on staging if cleanup fails. Never commit or send the
+service key in chat. The test performs real writes, so use a staging project.
