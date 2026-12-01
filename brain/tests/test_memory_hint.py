@@ -456,3 +456,12 @@ def test_a_related_name_never_reuses_a_fix(on, verdict_pattern, stored):
     v = verdict(pattern=verdict_pattern)
     reuse_fix(v, [match(1.0, pattern=stored)], on)
     assert (v.suggested_fix, v.patch, v.fix_from_memory) == ("", None, "")
+
+
+def test_the_log_names_the_similar_incidents_but_not_their_text(on, caplog):
+    search, _ = found(match(0.82, doc_id="incident:7", fix="SECRET-FIX-TEXT"))
+    judge, _ = llm_judge(on, search=search)
+    with caplog.at_level(logging.INFO, logger="brain.judge"):
+        judge.judge(ctx())
+    assert "similar incidents for beta: incident:7 (0.82) · fix reused from incident:7" in caplog.text
+    assert "SECRET-FIX-TEXT" not in caplog.text
