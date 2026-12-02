@@ -4,7 +4,7 @@ test.describe('3 AM demo panel', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/fleet');
-    await page.getByRole('button', { name: 'Run 3 AM Demo Incident' }).click();
+    await page.getByRole('button', { name: 'Run the 3 AM demo' }).click();
     await expect(page.getByRole('dialog', { name: /3 AM incident/i })).toBeVisible();
   });
 

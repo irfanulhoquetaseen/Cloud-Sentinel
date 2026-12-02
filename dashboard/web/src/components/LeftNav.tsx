@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, Cpu, ShieldAlert, Activity, DollarSign, Network, Menu, Play } from 'lucide-react';
+import { LayoutDashboard, Cpu, ShieldAlert, Activity, DollarSign, Network, Menu, Play, Settings } from 'lucide-react';
 import { api } from '../api/client';
 import { livePoll } from '../utils/live';
 import { DemoPanel } from './DemoPanel';
@@ -31,6 +31,7 @@ export const LeftNav: React.FC = () => {
         { to: '/agents/beta', label: 'Agent Details', icon: <Cpu size={18} /> },
         { to: '/approvals', label: 'Approvals Inbox', icon: <ShieldAlert size={18} />, badge: pendingCount > 0 ? pendingCount : undefined },
         { to: '/incidents', label: 'Incidents Replay', icon: <Activity size={18} /> },
+        { to: '/settings', label: 'Settings', icon: <Settings size={16} strokeWidth={1.5} /> },
       ],
     },
     {
@@ -66,10 +67,9 @@ export const LeftNav: React.FC = () => {
       )}
 
       {isDemo && (
-        <button type="button" className="btn" aria-label="Run 3 AM Demo Incident" aria-expanded={demoOpen} onClick={() => setDemoOpen((o) => !o)} style={{ height: 44, borderRadius: 14, justifyContent: collapsed ? 'center' : 'flex-start' }}>
+        <button type="button" className="btn" aria-label={collapsed ? 'Run the 3 AM demo' : undefined} aria-expanded={demoOpen} onClick={() => setDemoOpen((o) => !o)} style={{ height: 44, borderRadius: 14, justifyContent: collapsed ? 'center' : 'flex-start' }}>
           <Play size={15} color="var(--color-accent)" fill="var(--color-accent)" />
           <span className="sb-hide" style={{ flex: 1, textAlign: 'left' }}>Run the 3 AM demo</span>
-          <span className="kbd sb-hide">Demo</span>
         </button>
       )}
 
@@ -77,7 +77,7 @@ export const LeftNav: React.FC = () => {
         <div key={sec.title} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div className="sb-section sb-hide">{sec.title}</div>
           {sec.items.map((it) => (
-            <NavLink key={it.to} to={it.to} aria-label={it.label} title={collapsed ? it.label : undefined} className={({ isActive }) => `sb-item ${isActive ? 'active' : ''}`} style={{ justifyContent: collapsed ? 'center' : undefined }}>
+            <NavLink key={it.to} to={it.to} aria-label={collapsed ? it.label : undefined} title={collapsed ? it.label : undefined} className={({ isActive }) => `sb-item ${isActive ? 'active' : ''}`} style={{ justifyContent: collapsed ? 'center' : undefined }}>
               {it.icon}
               <span className="sb-hide" style={{ flex: 1 }}>{it.label}</span>
               {it.badge !== undefined && <span className="count-badge sb-hide">{it.badge}</span>}
@@ -88,7 +88,7 @@ export const LeftNav: React.FC = () => {
 
       <div style={{ flex: 1 }} />
 
-      <NavLink to="/cost" aria-label="Fleet budget used, open cost and ROI" className="card card-hover sb-hide" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16 }}>
+      <NavLink to="/cost" className="card card-hover sb-hide" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16 }}>
         <ProgressRing value={budget > 0 ? spend / budget : 0} label="Fleet budget used" />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Fleet budget used</div>

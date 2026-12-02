@@ -183,7 +183,7 @@ export const HeroCard: React.FC<{
     className={to ? 'card-hover' : ''}
     style={{
       background: 'var(--accent-gradient)',
-      color: '#fff',
+      color: 'var(--color-action-ink)',
       borderRadius: 'var(--radius-lg)',
       padding: '20px 22px 22px',
       boxShadow: '0 22px 40px -22px rgba(117, 72, 231, 0.95)',

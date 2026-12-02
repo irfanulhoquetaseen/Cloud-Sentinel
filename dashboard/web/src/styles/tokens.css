@@ -1,16 +1,24 @@
 :root {
-  /* Surfaces (colours unchanged from v3: light lavender canvas, near-white cards) */
+  --color-shadow: #24154512;
+  --color-danger-bg: #faeaf0;
+  --color-danger: #9f1239;
+  --color-veil: #17102385;
+  --color-action-wash: #ece8ff;
+  --color-action-ink: #ffffff;
+  --color-control-border: #817994;
+  /* Approved AL-1 palette. Existing dashboard token names are kept for callers. */
+  color-scheme: light;
   --color-canvas: #f4f5ff;
   --color-surface: #ffffff;
   --color-surface-elevated: #eeeffb;
   --color-sidebar: #fbfbff;
-  --color-header-glass: rgba(244, 245, 255, 0.92);
-  --color-fill: rgba(25, 18, 34, 0.045);
-  --color-fill-strong: rgba(25, 18, 34, 0.08);
-  --shadow-card: 0 1px 2px rgba(34, 28, 80, 0.05), 0 14px 34px -22px rgba(34, 28, 80, 0.3);
-  --shadow-card-hover: 0 1px 2px rgba(34, 28, 80, 0.06), 0 22px 44px -22px rgba(34, 28, 80, 0.38);
-  --shadow-pop: 0 18px 44px -12px rgba(34, 28, 80, 0.35);
-  --ring: inset 0 0 0 1px rgba(25, 18, 34, 0.09);
+  --color-header-glass: var(--color-surface);
+  --color-fill: var(--color-surface-elevated);
+  --color-fill-strong: color-mix(in srgb, var(--color-text-primary) 12%, var(--color-surface));
+  --shadow-card: 0 1px 2px var(--color-shadow);
+  --shadow-card-hover: 0 1px 4px var(--color-shadow);
+  --shadow-pop: 0 16px 48px var(--color-shadow);
+  --ring: inset 0 0 0 1px var(--color-border);
 
   /* Chart palette */
   --chart-indigo: #3b1fe8;
@@ -23,9 +31,9 @@
   --color-navy: #222c4e;
 
   /* Borders & Focus */
-  --color-border: rgba(25, 18, 34, 0.08);
-  --color-border-accent: rgba(117, 72, 231, 0.55);
-  --color-focus-ring: #7548e7;
+  --color-border: #dcdbe8;
+  --color-border-accent: var(--color-focus-ring);
+  --color-focus-ring: #6340cf;
 
   /* Text (AA on the canvas) */
   --color-text-primary: #191222;
@@ -34,35 +42,35 @@
 
   /* Circuit-breaker states */
   --color-state-healthy: #065f46;
-  --color-state-healthy-bg: rgba(4, 120, 87, 0.1);
-  --color-state-healthy-border: rgba(4, 120, 87, 0.3);
+  --color-state-healthy-bg: #e7f5ee;
+  --color-state-healthy-border: color-mix(in srgb, var(--color-state-healthy) 38%, var(--color-state-healthy-bg));
   --color-state-suspicious: #92400e;
-  --color-state-suspicious-bg: rgba(180, 83, 9, 0.1);
-  --color-state-suspicious-border: rgba(180, 83, 9, 0.3);
+  --color-state-suspicious-bg: #fcf0df;
+  --color-state-suspicious-border: color-mix(in srgb, var(--color-state-suspicious) 38%, var(--color-state-suspicious-bg));
   --color-state-paused: #4338ca;
-  --color-state-paused-bg: rgba(79, 70, 229, 0.1);
-  --color-state-paused-border: rgba(79, 70, 229, 0.3);
+  --color-state-paused-bg: #edeafb;
+  --color-state-paused-border: color-mix(in srgb, var(--color-state-paused) 38%, var(--color-state-paused-bg));
   --color-state-probation: #155e75;
-  --color-state-probation-bg: rgba(14, 116, 144, 0.1);
-  --color-state-probation-border: rgba(14, 116, 144, 0.3);
+  --color-state-probation-bg: #e5f4f8;
+  --color-state-probation-border: color-mix(in srgb, var(--color-state-probation) 38%, var(--color-state-probation-bg));
   --color-state-killed: #9f1239;
-  --color-state-killed-bg: rgba(190, 18, 60, 0.09);
-  --color-state-killed-border: rgba(190, 18, 60, 0.3);
-  --color-state-killed-text: #9f1239;
-  --color-state-paused-text: #4338ca;
+  --color-state-killed-bg: #faeaf0;
+  --color-state-killed-border: color-mix(in srgb, var(--color-state-killed) 38%, var(--color-state-killed-bg));
+  --color-state-killed-text: var(--color-state-killed);
+  --color-state-paused-text: var(--color-state-paused);
 
   /* Accent: one violet for actions */
-  --color-accent: #7548e7;
-  --color-accent-strong: #5b34c9;
-  --color-accent-text: #5b34c9;
-  --accent-gradient: linear-gradient(135deg, #8a5cf0 0%, #6a3fe0 55%, #5b34c9 100%);
-  --color-telemetry-cyan: #155e75;
-  --color-telemetry-indigo: #4338ca;
-  --color-emerald: #065f46;
-  --color-rose: #9f1239;
-  --color-amber: #92400e;
-  --color-indigo: #4338ca;
-  --color-cyan: #155e75;
+  --color-accent: #6340cf;
+  --color-accent-strong: #5130b5;
+  --color-accent-text: #6340cf;
+  --accent-gradient: var(--color-accent);
+  --color-telemetry-cyan: var(--color-state-probation);
+  --color-telemetry-indigo: var(--color-state-paused);
+  --color-emerald: var(--color-state-healthy);
+  --color-rose: var(--color-state-killed);
+  --color-amber: var(--color-state-suspicious);
+  --color-indigo: var(--color-state-paused);
+  --color-cyan: var(--color-state-probation);
 
   /* Spacing */
   --space-1: 4px;
@@ -74,15 +82,15 @@
   --space-8: 32px;
   --space-12: 48px;
 
-  /* Radii (cards 20, nav items 14, controls 13 / 9) */
-  --radius-sm: 9px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  /* Approved control and panel radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
 
-  /* Type: one geometric sans for everything (tabular figures for numbers); mono only for code */
+  /* Urbanist for interface text and JetBrains Mono for telemetry. */
   --font-sans: 'Urbanist', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-display: var(--font-sans);
-  --font-mono: var(--font-sans);
+  --font-mono: var(--font-code);
   --font-code: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --type-micro-size: 12px;
@@ -100,4 +108,44 @@
 
   --transition-fast: 150ms cubic-bezier(0, 0, 0.2, 1);
   --transition-base: 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #161421;
+  --color-surface: #1e1b2a;
+  --color-sidebar: #191725;
+  --color-surface-elevated: #29253a;
+  --color-text-primary: #f4f1ff;
+  --color-text-secondary: #d2cde2;
+  --color-text-muted: #afa8c2;
+  --color-border: #3c3650;
+  --color-control-border: #8c82a3;
+  --color-focus-ring: #bcaaff;
+  --color-accent: #bcaaff;
+  --color-accent-strong: #d3c7ff;
+  --color-accent-text: #bcaaff;
+  --color-action-ink: #23173d;
+  --color-action-wash: #352750;
+  --color-veil: #0b071ec0;
+  --color-danger: #ffaabc;
+  --color-danger-bg: #472437;
+  --color-shadow: #0b071e50;
+  --color-state-healthy: #83dfb6;
+  --color-state-healthy-bg: #18392f;
+  --color-state-suspicious: #ffc587;
+  --color-state-suspicious-bg: #462f1d;
+  --color-state-paused: #bab5ff;
+  --color-state-paused-bg: #312951;
+  --color-state-probation: #91dcea;
+  --color-state-probation-bg: #193b47;
+  --color-state-killed: #ffaabc;
+  --color-state-killed-bg: #472437;
+  --chart-indigo: #bab5ff;
+  --chart-violet: #bcaaff;
+  --chart-magenta: #f5aafa;
+  --chart-cyan: #91dcea;
+  --chart-amber: #ffc587;
+  --chart-red: #ffaabc;
+  --chart-grey: #afa8c2;
 }
