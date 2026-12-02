@@ -1,0 +1,196 @@
+@font-face {
+  font-family: Urbanist;
+  src: url("assets/urbanist-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Urbanist;
+  src: url("assets/urbanist-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Urbanist;
+  src: url("assets/urbanist-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Urbanist;
+  src: url("assets/urbanist-latin-800-normal.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("assets/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("assets/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f4f5ff;
+  --surface: #ffffff;
+  --sidebar: #fbfbff;
+  --raised: #eeeffb;
+  --ink: #191222;
+  --text: #4a4558;
+  --muted: #5f5a6e;
+  --line: #dcdbe8;
+  --control-line: #817994;
+  --action: #6340cf;
+  --action-hover: #5130b5;
+  --action-ink: #ffffff;
+  --action-wash: #ece8ff;
+  --focus: #6340cf;
+  --healthy: #065f46;
+  --healthy-bg: #e7f5ee;
+  --suspicious: #92400e;
+  --suspicious-bg: #fcf0df;
+  --paused: #4338ca;
+  --paused-bg: #edeafb;
+  --probation: #155e75;
+  --probation-bg: #e5f4f8;
+  --killed: #9f1239;
+  --killed-bg: #faeaf0;
+  --danger: #9f1239;
+  --danger-bg: #faeaf0;
+  --border-shadow: #24154512;
+  --veil: #17102385;
+  --shadow: 0 1px 2px var(--border-shadow);
+  --shadow-dialog: 0 16px 48px var(--border-shadow);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #161421;
+  --surface: #1e1b2a;
+  --sidebar: #191725;
+  --raised: #29253a;
+  --ink: #f4f1ff;
+  --text: #d2cde2;
+  --muted: #afa8c2;
+  --line: #3c3650;
+  --control-line: #8c82a3;
+  --action: #bcaaff;
+  --action-hover: #d3c7ff;
+  --action-ink: #23173d;
+  --action-wash: #352750;
+  --focus: #bcaaff;
+  --healthy: #83dfb6;
+  --healthy-bg: #18392f;
+  --suspicious: #ffc587;
+  --suspicious-bg: #462f1d;
+  --paused: #bab5ff;
+  --paused-bg: #312951;
+  --probation: #91dcea;
+  --probation-bg: #193b47;
+  --killed: #ffaabc;
+  --killed-bg: #472437;
+  --danger: #ffaabc;
+  --danger-bg: #472437;
+  --border-shadow: #0b071e50;
+  --veil: #0b071ec0;
+}
+
+:root {
+  --sans: Urbanist, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-xs: 0.75rem;
+  --font-sm: 0.875rem;
+  --font-base: 1rem;
+  --font-title: 1.25rem;
+  --font-metric: 1.75rem;
+  --font-page: clamp(2rem, 2.6vw, 2.5rem);
+  --font-hero: clamp(2.5rem, 4vw, 4.25rem);
+  --line-tight: 1.08;
+  --line-heading: 1.22;
+  --line-copy: 1.45;
+  --weight-normal: 500;
+  --weight-medium: 600;
+  --weight-strong: 700;
+  --weight-bold: 800;
+  --tracking-tight: -0.035em;
+  --tracking-label: 0.07em;
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s6: 1.5rem;
+  --s8: 2rem;
+  --s12: 3rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-round: 50%;
+  --hairline: 1px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --icon: 1rem;
+  --icon-lg: 1.25rem;
+  --icon-state: 2rem;
+  --dot: 0.375rem;
+  --control-sm: 2rem;
+  --control: 2.5rem;
+  --topbar: 4rem;
+  --rail: 13.5rem;
+  --content-max: 101rem;
+  --dialog: 34rem;
+  --text-measure: 60ch;
+  --marker: 2rem;
+  --badge-border-mix: 38%;
+  --transition: 150ms ease-out;
+  --pitch-pad: 5cqw;
+  --pitch-gap: 2.5cqw;
+  --pitch-body: 1.7cqw;
+  --pitch-label: 1.25cqw;
+  --pitch-story-title: 5.75cqw;
+  --pitch-signal: 6cqw;
+  --pitch-headline: 4.12cqw;
+  --pitch-savings: 8.25cqw;
+  --pitch-benchmark: 3.45cqw;
+  --pitch-diagram-pad: 4cqw;
+  --pitch-diagram-gap: 1.65cqw;
+  --pitch-loop-icon: 1.5cqw;
+  --diagram-stroke: 2.5;
+  --diagram-dash: 6 5;
+  --diagram-node-stroke: 1.4;
+  --diagram-name: 27px;
+  --diagram-note: 20px;
+}
+
+:root {
+  --underline-offset: 0.2em;
+  --score-column: 7rem;
+  --notice-max: 39rem;
+  --type-label-column: 6rem;
+  --timeline-time-column: 6.25rem;
+  --rail-compact: 11.5rem;
+  --pitch-brand-mark: 2.5cqw;
+  --pitch-brand-icon: 1.4cqw;
+  --match-list-min: 22rem;
+  --judge-body-min: 20rem;
+  --alerts-body-min: 23rem;
+  --import-body-min: 27rem;
+}
+
+@media (min-width: 100rem) {
+  :root {
+    --font-xs: 0.875rem;
+    --font-sm: 1rem;
+    --font-base: 1.125rem;
+    --font-title: 1.375rem;
+    --font-metric: 2rem;
+    --font-page: 2.75rem;
+    --control: 2.75rem;
+    --rail: 15rem;
+  }
+}
