@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -17,6 +18,37 @@ def _atomic_write(path: Path, contents: bytes) -> None:
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _private_bucket(store):
+    storage = store._db.storage
+    if storage.get_bucket("postmortems").public is not False:
+        raise ValueError("Postmortem bucket must be private")
+    return storage.from_("postmortems")
+
+
+def _signed_markdown(bucket, prefix: str, expires_in: int) -> str:
+    signed = bucket.create_signed_url(f"{prefix}/report.md", expires_in)
+    url = signed.get("signedURL") or signed.get("signedUrl")
+    if not isinstance(url, str) or not url.startswith("https://"):
+        raise ValueError("Storage returned no signed URL")
+    return url
+
+
+def latest_archive_url(store, incident_id: int) -> str | None:
+    """Sign the last published revision. Reading a report never creates an archive."""
+    if not isinstance(store, SupabaseStore):
+        return None
+    try:
+        bucket = _private_bucket(store)
+        base = f"incidents/{incident_id}"
+        revision = bucket.download(f"{base}/latest.txt").decode("ascii")
+        if not re.fullmatch(r"[0-9a-f]{32}", revision):
+            return None
+        return _signed_markdown(bucket, f"{base}/{revision}", 3600)
+    except Exception:
+        # Storage is optional. Keep the incident report available during outages.
+        return None
 
 
 def archive_report(report: dict, *, store=None, directory: Path = Path("data/postmortems"),
@@ -47,16 +79,14 @@ def archive_report(report: dict, *, store=None, directory: Path = Path("data/pos
         return result
     prefix = f"incidents/{incident_id}/{revision}"
     try:
-        # A signed URL does not protect objects in a public bucket.
-        if store._db.storage.get_bucket("postmortems").public is not False:
-            raise ValueError("Postmortem bucket must be private")
-        bucket = store._db.storage.from_("postmortems")
+        bucket = _private_bucket(store)
         bucket.upload(f"{prefix}/report.json", payload, {"content-type": "application/json", "upsert": "false"})
         bucket.upload(f"{prefix}/report.md", markdown, {"content-type": "text/markdown; charset=utf-8", "upsert": "false"})
-        signed = bucket.create_signed_url(f"{prefix}/report.md", expires_in)
-        url = signed.get("signedURL") or signed.get("signedUrl")
-        if not isinstance(url, str) or not url.startswith("https://"):
-            raise ValueError("Storage returned no signed URL")
+        url = _signed_markdown(bucket, prefix, expires_in)
+        # Publish only after the immutable pair can be read. Concurrent readers
+        # see one complete revision even if a later upload fails halfway.
+        bucket.upload(f"incidents/{incident_id}/latest.txt", revision.encode("ascii"),
+                      {"content-type": "text/plain", "upsert": "true", "cache-control": "0"})
     except Exception:
         # Never put credentials, object URLs, or provider error details in logs.
         result["error"] = "Remote archive failed; the local copy is available."
