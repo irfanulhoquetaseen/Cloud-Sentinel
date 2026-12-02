@@ -13,9 +13,9 @@ def notify(event: str, agent_id: str, severity: str, reason: str,
            dollars_saved: float = 0.0, *, config=None) -> None:
     """Queue an event without letting alert failures interrupt the brain."""
     config = config or settings
-    if not getattr(config, "alerts_enabled", False):
-        return
     try:
+        # The emitter owns the runtime enable/disable setting. An API update may
+        # change it after this engine's immutable startup config was created.
         emit({"event": event, "agent_id": agent_id, "severity": severity,
               "reason": reason, "dollars_saved": dollars_saved,
               "dashboard_url": getattr(config, "dashboard_url", ""), "ts": utc_now_iso()})
