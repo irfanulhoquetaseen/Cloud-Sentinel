@@ -590,8 +590,8 @@ other services' models are not in `shared/pricing.py` yet (a contract change).
 ## TM-3 (2026-12-01): added time of incident memory
 
 How much time memory adds to one gray-zone judgement, before the LLM call. Target: p95 of 150 ms or
-less. **Met in every case in two runs, but only just for two searches over 10,000 docs (147.4 ms in
-run 2).**
+less. **Met in every case in two runs on the author's PC, but only just for two searches over 10,000
+docs (147.4 ms in run 2). It was not met on another PC: see the note under the table.**
 
 | Memory docs | Case | Searches | p50 | p95, run 1 | p95, run 2 |
 |---|---|---|---|---|---|
@@ -605,6 +605,12 @@ run 2).**
 The slowest single judgements went over 150 ms (max 154.7 ms and 159.5 ms at 10,000 docs). Raw output:
 `docs/evidence/tm3-rag-ablation.md`. An earlier pair of runs on the memory code before PR #23 gave
 p95 up to 126.6 ms.
+
+**The 150 ms target is met on the author's PC only.** Every number in the table above was measured
+there. When Taseen ran the same command on another PC, the p95 at 10,000 docs came out at 155 to 277 ms
+(reported by Taseen in the final audit; we did not reproduce it, and have no raw output for it). At
+1,000 docs the added time is far below the target on the author's PC, and at 10,000 docs it depends on
+the machine. Measure it on the machine that will serve users.
 
 Command (run twice, 100 judgements per case, every search returned 3 matches):
 
@@ -769,8 +775,8 @@ design change, and it is not part of TM-3.
 Settings: `CS_MEMORY_ENABLED=true` (the brain then seeds the 20 synthetic ShopBD incidents),
 `CS_EMBED_PROVIDER=hash`, `JUDGE_PROVIDER=ollama`, `OLLAMA_MODEL=qwen2.5:7b`, no Supabase and a new
 `LOCAL_DB_PATH`. An LLM judge is needed: the fallback judge shows no similar incidents. The brain
-logs the matched ids and scores, never their text. The API and the dashboard do not show them yet
-(TM-4).
+logs the matched ids and scores, never their text. The API shows them: `/v1/verdicts` and the agent
+detail carry `similar_incidents` and `provider`, and `/v1/agents/{id}/similar-incidents` searches again.
 
 ```bash
 python -m brain --fake --rogue-after 12 --rogue-kind paraphrase_loop
