@@ -2,13 +2,11 @@ import type { AgentState } from '../api/types';
 
 /** Pure helpers for the Cost & ROI page. Unit-tested in __tests__/costView.test.ts. */
 
-/** "$132.12", "$0.078", "$0.0021": enough digits to be honest about small amounts, never a wall of zeros. */
-export function fmtUsd(v: number): string {
-  const a = Math.abs(v);
-  if (a >= 1000) return `$${(v / 1000).toFixed(1)}k`;
-  if (a >= 1) return `$${v.toFixed(2)}`;
-  if (a >= 0.01) return `$${v.toFixed(3)}`;
-  return `$${v.toFixed(4)}`;
+/** Standard dashboard currency formatting for amounts and rates. */
+export function fmtUsd(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const magnitude = Math.abs(value);
+  return `${value < 0 ? '-' : ''}$${magnitude.toFixed(magnitude < 1 ? 4 : 2)}`;
 }
 
 /** "1,696×" for big returns, "12.4×" for small ones. */

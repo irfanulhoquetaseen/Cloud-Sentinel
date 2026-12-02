@@ -4,6 +4,7 @@ import { ReactFlow, MarkerType, Position, type Edge, type Node } from '@xyflow/r
 import '@xyflow/react/dist/style.css';
 import { Network } from 'lucide-react';
 import { api } from '../api/client';
+import { MetricHint, metric } from '../components/MetricHint';
 import { Panel } from '../components/Panel';
 import { PageHeader } from '../components/ui';
 import { livePoll } from '../utils/live';
@@ -34,13 +35,13 @@ export const GraphView: React.FC = () => {
         targetPosition: Position.Left,
         style: {
           fontFamily: 'var(--font-mono)',
-          fontSize: 12,
+          fontSize: 'var(--type-micro-size)',
           fontWeight: 600,
           color: 'var(--color-text-primary)',
-          background: '#fff',
+          background: 'var(--color-surface)',
           border: `2px solid ${KIND_BORDER[n.kind] ?? 'var(--color-border)'}`,
-          borderRadius: 12,
-          padding: '8px 14px',
+          borderRadius: 'var(--radius-md)',
+          padding: 'var(--space-2) var(--space-3)',
           minWidth: 150,
         },
       })) as Node[],
@@ -55,13 +56,13 @@ export const GraphView: React.FC = () => {
         target: e.target,
         label: String(e.count),
         animated: e.in_cycle,
-        markerEnd: { type: MarkerType.ArrowClosed, color: e.in_cycle ? '#b45309' : '#9a96a8' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: e.in_cycle ? 'var(--color-state-suspicious)' : 'var(--color-text-muted)' },
         style: {
-          stroke: e.in_cycle ? 'var(--chart-red)' : '#9a96a8',
+          stroke: e.in_cycle ? 'var(--color-state-suspicious)' : 'var(--color-text-muted)',
           strokeWidth: edgeWidth(e),
         },
         labelStyle: { fill: 'var(--color-text-primary)', fontFamily: 'var(--font-mono)', fontSize: 11 },
-        labelBgStyle: { fill: '#fafaff' },
+        labelBgStyle: { fill: 'var(--color-surface)' },
       })) as Edge[],
     [data]
   );
@@ -69,7 +70,7 @@ export const GraphView: React.FC = () => {
   const cycles = cyclicEdges(data?.edges ?? []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22, width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', width: '100%' }}>
       <PageHeader
         title="Fleet Graph"
         summary={`Which agents call which tools and models, over the last 2 minutes. ${cycles.length ? `${cycles.length} cyclic edge${cycles.length === 1 ? '' : 's'} right now.` : 'No cycles right now.'}`}
@@ -103,11 +104,13 @@ export const GraphView: React.FC = () => {
             />
           </div>
           <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', fontFamily: 'var(--font-mono)', fontSize: 'var(--type-micro-size)', color: 'var(--color-text-secondary)' }}>
-            <span>agents → tools / models</span>
+            <MetricHint detail={metric.calls}>Calls from agents to tools or models</MetricHint>
             <span data-testid="fleet-graph-cycles" style={{ color: cycles.length ? 'var(--color-state-suspicious)' : undefined, fontWeight: cycles.length ? 700 : 400 }}>
-              {cycles.length === 0
-                ? 'no cycles'
-                : `${cycles.length} cyclic edge${cycles.length === 1 ? '' : 's'}: ${cycles.map((c) => `${c.source} → ${c.target}`).join(', ')}`}
+              <MetricHint detail={metric.graphCycles}>
+                {cycles.length === 0
+                  ? 'no cycles'
+                  : `${cycles.length} cyclic edge${cycles.length === 1 ? '' : 's'}: ${cycles.map((c) => `${c.source} → ${c.target}`).join(', ')}`}
+              </MetricHint>
             </span>
           </div>
         </div>

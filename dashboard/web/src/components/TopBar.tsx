@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { resetDemo } from '../utils/demo';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Bell, Search, ChevronDown } from 'lucide-react';
 import { api } from '../api/client';
+import type { HealthResponse } from '../api/types';
 import { livePoll } from '../utils/live';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -25,20 +25,18 @@ export function searchItems(q: string, agentIds: string[]): { label: string; to:
   ].slice(0, 8);
 }
 
-export const TopBar: React.FC = () => {
+export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuNote, setMenuNote] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const { data: health } = useQuery({ queryKey: ['health'], queryFn: api.getHealth, refetchInterval: livePoll });
-  const { data: fleet } = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll });
-  const { data: pendingCalls } = useQuery({ queryKey: ['tool-calls', 'pending'], queryFn: () => api.getToolCalls('pending'), refetchInterval: livePoll });
-  const { data: pendingHeals } = useQuery({ queryKey: ['heal-proposals', 'pending'], queryFn: () => api.getHealProposals('pending'), refetchInterval: livePoll });
+  const { data: fleet } = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll, enabled: !!health });
+  const { data: pendingCalls } = useQuery({ queryKey: ['tool-calls', 'pending'], queryFn: () => api.getToolCalls('pending'), refetchInterval: livePoll, enabled: !!health });
+  const { data: pendingHeals } = useQuery({ queryKey: ['heal-proposals', 'pending'], queryFn: () => api.getHealProposals('pending'), refetchInterval: livePoll, enabled: !!health });
   const pending = (pendingCalls?.items?.length || 0) + (pendingHeals?.items?.length || 0);
 
   const results = useMemo(() => searchItems(q, (fleet?.agents ?? []).map((a) => a.agent_id)), [q, fleet]);
@@ -72,17 +70,6 @@ export const TopBar: React.FC = () => {
     };
   }, [menuOpen]);
 
-  const isDemo = health?.mode === 'fake' || health?.mode === 'mock' || import.meta.env.VITE_DEMO === '1';
-  const doReset = async () => {
-    setMenuNote('Resetting…');
-    try {
-      await resetDemo(api);
-      setMenuNote('Demo reset done');
-    } catch (e) {
-      setMenuNote(`Reset failed: ${e instanceof Error ? e.message : 'unknown error'}`);
-    }
-  };
-
   const go = (to: string) => {
     navigate(to);
     setQ('');
@@ -91,10 +78,11 @@ export const TopBar: React.FC = () => {
   };
 
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  const ok = health?.ok !== false && !!health;
+  const healthTone = !health ? 'var(--color-text-muted)'
+    : health.ok === false ? 'var(--color-state-killed)' : 'var(--color-state-healthy)';
 
   return (
-    <header className="command-bar-shell" style={{ position: 'sticky', top: 0, zIndex: 15, display: 'flex', alignItems: 'center', gap: 12, padding: '16px 28px 10px', background: 'var(--color-header-glass)' }}>
+    <header className="command-bar-shell" style={{ position: 'sticky', top: 0, zIndex: 15, display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-4) var(--space-6) var(--space-2)', background: 'var(--color-header-glass)' }}>
       <div style={{ position: 'relative', width: 'min(420px, 40vw)' }}>
         <Search size={16} color="var(--color-text-muted)" style={{ position: 'absolute', left: 14, top: 12 }} />
         <input
@@ -121,7 +109,7 @@ export const TopBar: React.FC = () => {
           aria-keyshortcuts="Control+K Meta+K"
           placeholder="Search agents and pages"
           aria-label="Search agents and pages"
-          style={{ width: '100%', height: 42, padding: '0 64px 0 40px', borderRadius: 14, border: 'none', background: 'var(--color-surface)', boxShadow: 'var(--ring)', fontSize: 13.5, color: 'var(--color-text-primary)' }}
+          style={{ width: '100%', minHeight: 'var(--control-size)', padding: '0 64px 0 40px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'var(--color-surface)', boxShadow: 'var(--ring)', fontSize: 13.5, color: 'var(--color-text-primary)' }}
         />
         <span className="kbd" style={{ position: 'absolute', right: 10, top: 10 }}>{isMac ? '⌘K' : 'Ctrl K'}</span>
         {open && results.length > 0 && (
@@ -148,7 +136,7 @@ export const TopBar: React.FC = () => {
       <div style={{ flex: 1 }} />
 
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-        <span className="pulse-dot" style={{ width: 7, height: 7, borderRadius: '50%', background: ok ? 'var(--color-state-healthy)' : 'var(--color-state-killed)', color: ok ? 'var(--color-state-healthy)' : 'var(--color-state-killed)' }} />
+        <span className="pulse-dot" style={{ width: 7, height: 7, borderRadius: '50%', background: healthTone, color: healthTone }} />
         <span>{today}</span>
       </span>
       {health && (
@@ -172,10 +160,7 @@ export const TopBar: React.FC = () => {
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => {
-            setMenuOpen((o) => !o);
-            setMenuNote(null);
-          }}
+          onClick={() => setMenuOpen((o) => !o)}
           style={{ display: 'flex', alignItems: 'center', gap: 10, height: 42, padding: '0 12px 0 6px', borderRadius: 14, background: 'var(--color-surface)', boxShadow: 'var(--ring)', textAlign: 'left' }}
         >
           <span className="avatar" aria-hidden="true">OP</span>
@@ -199,13 +184,6 @@ export const TopBar: React.FC = () => {
             <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenuOpen(false); inputRef.current?.focus(); }}>
               Search <span className="kbd">{isMac ? '⌘K' : 'Ctrl K'}</span>
             </button>
-            {isDemo && (
-              <>
-                <div className="menu-sep" />
-                <button type="button" role="menuitem" className="menu-item" onClick={doReset}>Reset demo</button>
-              </>
-            )}
-            {menuNote && <div role="status" style={{ padding: '6px 10px', fontSize: 12, color: 'var(--color-text-muted)' }}>{menuNote}</div>}
           </div>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { fmtUsd } from '../utils/costView';
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -5,6 +6,7 @@ import { DollarSign, Activity, ShieldAlert, Coins, Cpu, ArrowRight, AlertTriangl
 import { api } from '../api/client';
 import type { AgentState, AgentView } from '../api/types';
 import { Panel } from '../components/Panel';
+import { MetricHint, metric } from '../components/MetricHint';
 import { StateBadge } from '../components/StateBadge';
 import { MiniSpark, fmtCompact } from '../components/charts';
 import { CardHeader, HeroCard, KpiCard, PageHeader, Segmented, deltaPct, greeting, ago } from '../components/ui';
@@ -37,7 +39,6 @@ export function fleetLimit(agents: AgentView[]): number | null {
   return sum;
 }
 
-const money2 = (v: number) => `$${v.toFixed(2)}`;
 const tok = (v: number) => (v >= 1000 ? fmtCompact(v) : String(Math.round(v)));
 const fmtRoi = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(1)}k` : x.toFixed(1));
 const WINDOWS = [
@@ -97,7 +98,7 @@ export const FleetView: React.FC = () => {
   const isOver = (a: AgentView) => a.budget_usd > 0 && a.spend_usd / a.budget_usd >= 0.8;
   const displayedAgents =
     filterState === 'all' ? sortedAgents : filterState === 'over' ? sortedAgents.filter(isOver) : sortedAgents.filter((a) => a.state === filterState);
-  const pending = [...(calls?.items ?? []).map((c) => ({ kind: 'tool' as const, id: c.id, agent: c.agent_id, title: c.tool_name, sub: c.value_usd > 0 ? `$${c.value_usd.toFixed(0)} at stake` : c.reason, at: c.created_at })), ...(heals?.items ?? []).map((h) => ({ kind: 'heal' as const, id: h.id, agent: h.agent_id, title: 'Memory fix proposed', sub: `${Math.round(h.confidence * 100)}% confidence`, at: h.created_at }))];
+  const pending = [...(calls?.items ?? []).map((c) => ({ kind: 'tool' as const, id: c.id, agent: c.agent_id, title: c.tool_name, sub: c.value_usd > 0 ? `${fmtUsd(c.value_usd)} at stake` : c.reason, at: c.created_at })), ...(heals?.items ?? []).map((h) => ({ kind: 'heal' as const, id: h.id, agent: h.agent_id, title: 'Memory fix proposed', sub: `${Math.round(h.confidence * 100)}% confidence`, at: h.created_at }))];
   const budgetLeft = agents.reduce((s, a) => s + Math.max(0, a.budget_usd - a.spend_usd), 0);
   const overBudget = agents.filter((a) => a.budget_usd > 0 && a.spend_usd / a.budget_usd >= 0.8);
   const watch = sortedAgents.filter((a) => a.state !== 'healthy' || (a.budget_usd > 0 && a.spend_usd / a.budget_usd >= 0.8)).slice(0, 4);
@@ -139,10 +140,10 @@ export const FleetView: React.FC = () => {
         </td>
         <td className="num">
           {tok(agent.tokens_per_min)}
-          {median ? <span className="sub">{(agent.tokens_per_min / median).toFixed(1)}× normal</span> : null}
+          {median ? <span className="sub" title={metric.baseline}>{(agent.tokens_per_min / median).toFixed(1)}× normal</span> : null}
         </td>
         <td style={{ minWidth: 150 }}>
-          ${agent.spend_usd.toFixed(2)} <span className="muted">/ ${agent.budget_usd.toFixed(2)}</span>
+          {fmtUsd(agent.spend_usd)} <span className="muted">/ {fmtUsd(agent.budget_usd)}</span>
           <span style={{ display: 'block', height: 4, borderRadius: 2, background: 'var(--color-fill)', marginTop: 6 }}>
             <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 2, width: `${Math.min(100, ratio * 100)}%`, background: ratio >= 0.8 ? 'var(--chart-red)' : 'var(--chart-violet)' }} />
           </span>
@@ -163,11 +164,15 @@ export const FleetView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22, width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', width: '100%' }}>
       <PageHeader
         eyebrow={`${greeting()}, operator`}
         title="Fleet Telemetry Control"
-        summary={`${money2(totalSaved)} saved by ${interventions} interventions · ${running} of ${agents.length} agents running · ${pending.length} waiting for a human.`}
+        summary={<>
+          <MetricHint detail={metric.savings}>{fmtUsd(totalSaved)} saved</MetricHint> by <MetricHint detail={metric.interventions}>{interventions} interventions</MetricHint>
+          {' · '}<MetricHint detail={metric.fleetSize}>{running} of {agents.length} agents running</MetricHint>
+          {' · '}<MetricHint detail={metric.held}>{pending.length} waiting for a human</MetricHint>.
+        </>}
         actions={
           <>
             <button type="button" className="btn" onClick={refreshAll} aria-label="Refresh telemetry data">
@@ -182,25 +187,25 @@ export const FleetView: React.FC = () => {
 
       <div className="bento" style={{ alignItems: 'start' }}>
         {/* ── left column ── */}
-        <div className="col-span-8" style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr 1fr 1fr', gap: 18 }}>
+        <div className="col-span-8" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr 1fr 1fr', gap: 'var(--space-4)' }}>
             <HeroCard
               testId="kpi-saved"
               to="/cost"
-              label="Total $ saved"
+              label="Total $ saved" detail={metric.savings}
               icon={<DollarSign size={15} />}
-              value={`$${savedShown.toFixed(4)}`}
-              foot={`${fmtRoi(totalSpend > 0 ? totalSaved / totalSpend : 0)}× return on ${money2(totalSpend)} spent`}
+              value={fmtUsd(savedShown)}
+              foot={<span title={metric.roi}>{fmtRoi(totalSpend > 0 ? totalSaved / totalSpend : 0)}× return on {fmtUsd(totalSpend)} spent</span>}
               progress={totalSaved + totalSpend > 0 ? totalSaved / (totalSaved + totalSpend) : 0}
             />
-            <KpiCard to="/cost" label="Fleet spend" icon={<Coins size={15} />} value={`$${totalSpend.toFixed(4)}`} spark={spendSeries} delta={deltaPct(spendSeries)} goodWhenUp={false} />
-            <KpiCard label="Burn rate" icon={<Activity size={15} />} value={`$${totalBurnRate.toFixed(4)}/min`} spark={usdSeries} delta={deltaPct(usdSeries)} goodWhenUp={false} />
+            <KpiCard to="/cost" label="Fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} spark={spendSeries} delta={deltaPct(spendSeries)} goodWhenUp={false} />
+            <KpiCard label="Burn rate" detail={metric.burn} icon={<Activity size={15} />} value={`${fmtUsd(totalBurnRate)}/min`} spark={usdSeries} delta={deltaPct(usdSeries)} goodWhenUp={false} />
             <KpiCard
               to="/incidents"
-              label="Interventions"
+              label="Interventions" detail={metric.interventions}
               icon={<ShieldAlert size={15} />}
               value={interventions}
-              foot={<span className="chip" style={{ background: 'var(--color-fill)', color: 'var(--color-text-secondary)' }}>{roi?.tool_calls_held || 0} held at the gate</span>}
+              foot={<span className="chip" style={{ background: 'var(--color-fill)', color: 'var(--color-text-secondary)' }} title={metric.held}>{roi?.tool_calls_held || 0} held at the gate</span>}
             />
           </div>
 
@@ -215,19 +220,19 @@ export const FleetView: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap', margin: '18px 0 8px' }}>
               <div style={{ display: 'flex', gap: 28, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                 <div>
-                  <div className="stat-label">Now</div>
+                  <div className="stat-label"><MetricHint detail={metric.tokenRate}>Now</MetricHint></div>
                   <div style={{ fontSize: 34, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.05 }}>{fmtCompact(burn.values[burn.values.length - 1] ?? 0)}<span className="muted" style={{ fontSize: 15 }}>/min</span></div>
                 </div>
                 <div>
-                  <div className="stat-label">Over the limit</div>
+                  <div className="stat-label"><MetricHint detail={metric.overLimit}>Over the limit</MetricHint></div>
                   <div className="stat-value">{limit ? `${above} of ${points.length}` : '—'} <span className="muted" style={{ fontSize: 12.5 }}>samples</span></div>
                 </div>
                 <div>
-                  <div className="stat-label"><span style={{ color: 'var(--color-state-killed)' }}>- -</span> Limit</div>
+                  <div className="stat-label"><span style={{ color: 'var(--color-state-killed)' }}>- -</span> <MetricHint detail={metric.tokenLimit}>Limit</MetricHint></div>
                   <div className="stat-value">{limit ? `${fmtCompact(limit)}/min` : 'learning'}</div>
                 </div>
                 <div>
-                  <div className="stat-label">Peak</div>
+                  <div className="stat-label"><MetricHint detail={metric.tokenPeak}>Peak</MetricHint></div>
                   <div className="stat-value">{fmtCompact(peak.value)} <span className="muted" style={{ fontSize: 12.5 }}>{peak.label}</span></div>
                 </div>
               </div>
@@ -246,16 +251,16 @@ export const FleetView: React.FC = () => {
             )}
           </section>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
             <section className="card card-pad" aria-label="Agent states">
-              <CardHeader title="Agent states" sub="Where every agent is in the circuit breaker" to="/incidents" toLabel="Open incidents" />
+              <CardHeader title={<MetricHint detail={metric.distribution}>Agent states</MetricHint>} sub="Where every agent is in the circuit breaker" to="/incidents" toLabel="Open incidents" />
               <StageBars
                 stages={[
                   { label: 'Healthy', value: stateCounts.healthy || 0, color: 'var(--color-state-healthy)' },
-                  { label: 'Probation', value: stateCounts.probation || 0, color: 'var(--chart-cyan)' },
-                  { label: 'Suspicious', value: stateCounts.suspicious || 0, color: 'var(--chart-amber)' },
-                  { label: 'Paused', value: stateCounts.paused || 0, color: 'var(--chart-violet)' },
-                  { label: 'Killed', value: stateCounts.killed || 0, color: 'var(--chart-red)' },
+                  { label: 'Probation', value: stateCounts.probation || 0, color: 'var(--color-state-probation)' },
+                  { label: 'Suspicious', value: stateCounts.suspicious || 0, color: 'var(--color-state-suspicious)' },
+                  { label: 'Paused', value: stateCounts.paused || 0, color: 'var(--color-state-paused)' },
+                  { label: 'Killed', value: stateCounts.killed || 0, color: 'var(--color-state-killed)' },
                 ]}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20, paddingTop: 14, borderTop: '1px solid var(--color-border)' }}>
@@ -267,7 +272,7 @@ export const FleetView: React.FC = () => {
             </section>
 
             <section className="card card-pad" aria-label="Top spenders">
-              <CardHeader title="Top spenders" sub="Agents ranked by spend so far" to="/cost" toLabel="Open cost and ROI" />
+              <CardHeader title={<MetricHint detail={metric.spend}>Top spenders</MetricHint>} sub="Agents ranked by spend so far" to="/cost" toLabel="Open cost and ROI" />
               <ol style={{ listStyle: 'none', display: 'flex', flexDirection: 'column' }}>
                 {spenders.map((a, i) => (
                   <li key={a.agent_id} style={{ display: 'grid', gridTemplateColumns: '16px 32px 1fr auto', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--color-border)' : undefined }}>
@@ -276,13 +281,13 @@ export const FleetView: React.FC = () => {
                     <span style={{ minWidth: 0 }}>
                       <span style={{ fontWeight: 600 }}>{a.agent_id.toUpperCase()}</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span className="muted" style={{ fontSize: 12 }}>{tok(a.tokens_per_min)} tokens/min</span>
+                        <span className="muted" style={{ fontSize: 12 }}><MetricHint detail={metric.tokenRate}>{tok(a.tokens_per_min)} tokens/min</MetricHint></span>
                         <span style={{ width: 56, height: 3, borderRadius: 2, background: 'var(--color-fill)' }}>
                           <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 2, width: `${(a.spend_usd / maxSpend) * 100}%`, background: 'var(--chart-violet)' }} />
                         </span>
                       </span>
                     </span>
-                    <span style={{ fontWeight: 700 }}>{money2(a.spend_usd)}</span>
+                    <span style={{ fontWeight: 700 }}>{fmtUsd(a.spend_usd)}</span>
                   </li>
                 ))}
               </ol>
@@ -327,10 +332,10 @@ export const FleetView: React.FC = () => {
                   <thead>
                     <tr>
                       <th>Agent</th>
-                      <th className="num">Tokens/min</th>
-                      <th>Spend / budget</th>
-                      <th className="num">Loop</th>
-                      <th>State</th>
+                      <th className="num"><MetricHint detail={metric.tokenRate}>Tokens/min</MetricHint></th>
+                      <th><MetricHint detail={metric.budget}>Spend / budget</MetricHint></th>
+                      <th className="num"><MetricHint detail={metric.loop}>Loop</MetricHint></th>
+                      <th><MetricHint detail={metric.state}>State</MetricHint></th>
                       <th className="num" aria-label="Action" />
                     </tr>
                   </thead>
@@ -353,20 +358,20 @@ export const FleetView: React.FC = () => {
         </div>
 
         {/* ── right column ── */}
-        <div className="col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+        <div className="col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
           <section className="card card-pad" aria-label="Budget">
             <CardHeader title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Wallet size={16} color="var(--color-accent-text)" /> Budget</span>} to="/cost" toLabel="Open cost and ROI" />
-            <div className="stat-label">Left to spend across the fleet</div>
-            <div style={{ fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em', margin: '2px 0 10px' }}>{money2(budgetLeft)}</div>
+            <div className="stat-label"><MetricHint detail={metric.budgetLeft}>Left to spend across the fleet</MetricHint></div>
+            <div style={{ fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em', margin: '2px 0 10px' }}>{fmtUsd(budgetLeft)}</div>
             {spendSeries.length > 1 && <MiniSpark data={spendSeries} color="var(--chart-violet)" id="budget-spend" height={56} />}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, margin: '14px 0 16px' }}>
               <div>
-                <div className="stat-label">Spent</div>
-                <div style={{ fontWeight: 700 }}>{money2(agents.reduce((s, a) => s + a.spend_usd, 0))}</div>
+                <div className="stat-label"><MetricHint detail={metric.spend}>Spent</MetricHint></div>
+                <div style={{ fontWeight: 700 }}>{fmtUsd(agents.reduce((s, a) => s + a.spend_usd, 0))}</div>
               </div>
               <div>
-                <div className="stat-label">Wasted in loops</div>
-                <div style={{ fontWeight: 700 }}>{money2(roi?.wasted_usd ?? 0)}</div>
+                <div className="stat-label"><MetricHint detail={metric.wasted}>Wasted in loops</MetricHint></div>
+                <div style={{ fontWeight: 700 }}>{fmtUsd(roi?.wasted_usd ?? 0)}</div>
               </div>
             </div>
             <Link to="/cost" className="btn-primary btn-block">
@@ -385,28 +390,28 @@ export const FleetView: React.FC = () => {
           </section>
 
           <section className="card card-pad" aria-label="Task success">
-            <CardHeader title="Task success" sub="Tasks resolved in the ROI window" />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+            <CardHeader title={<MetricHint detail={metric.taskSuccess}>Task success</MetricHint>} sub="Tasks resolved in the ROI window" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
               <TickGauge value={tasksTotal > 0 ? tasksOk / tasksTotal : 0} center={`${tasksTotal > 0 ? Math.round((tasksOk / tasksTotal) * 100) : 0}%`} caption={`${tasksOk} of ${tasksTotal}`} label="Task success rate" />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
-                  <div className="stat-label">Resolved</div>
+                  <div className="stat-label"><MetricHint detail={metric.resolved}>Resolved</MetricHint></div>
                   <div style={{ fontWeight: 700, color: 'var(--color-state-healthy)' }}>{tasksOk}</div>
                 </div>
                 <div>
-                  <div className="stat-label">Not resolved</div>
+                  <div className="stat-label"><MetricHint detail={metric.unresolved}>Not resolved</MetricHint></div>
                   <div style={{ fontWeight: 700 }}>{Math.max(0, tasksTotal - tasksOk)}</div>
                 </div>
                 <div>
-                  <div className="stat-label">Cost per success</div>
-                  <div style={{ fontWeight: 700 }}>${(roi?.cost_per_successful_task_usd ?? 0).toFixed(4)}</div>
+                  <div className="stat-label"><MetricHint detail={metric.costPerSuccess}>Cost per success</MetricHint></div>
+                  <div style={{ fontWeight: 700 }}>{fmtUsd(roi?.cost_per_successful_task_usd ?? 0)}</div>
                 </div>
               </div>
             </div>
           </section>
 
           <section className="card card-pad" aria-label="Needs a human">
-            <CardHeader title="Needs a human" sub="Tool calls and memory fixes held for a decision" right={<Link to="/approvals" style={{ color: 'var(--color-accent-text)', fontWeight: 600, fontSize: 13 }}>Approvals</Link>} />
+            <CardHeader title={<MetricHint detail={metric.held}>Needs a human</MetricHint>} sub="Tool calls and memory fixes held for a decision" right={<Link to="/approvals" style={{ color: 'var(--color-accent-text)', fontWeight: 600, fontSize: 13 }}>Approvals</Link>} />
             {pending.length === 0 ? (
               <p className="muted" style={{ fontSize: 13 }}>Nothing waiting for a human right now.</p>
             ) : (
@@ -421,7 +426,7 @@ export const FleetView: React.FC = () => {
                       </span>
                       <span style={{ minWidth: 0 }}>
                         <span style={{ fontWeight: 600, display: 'block' }}>{p.title}</span>
-                        <span className="sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.sub}</span>
+                        <span className="sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><MetricHint detail={p.kind === 'heal' ? metric.confidence : metric.spendAtStake}>{p.sub}</MetricHint></span>
                       </span>
                       <span className="avatar" title={p.agent}>{p.agent.slice(0, 2).toUpperCase()}</span>
                     </li>
@@ -442,7 +447,7 @@ export const FleetView: React.FC = () => {
                     <span className="icon-tile" style={{ color: a.state === 'killed' ? 'var(--color-state-killed)' : 'var(--color-accent-text)' }}><Cpu size={15} /></span>
                     <span style={{ minWidth: 0 }}>
                       <span style={{ fontWeight: 600 }}>{a.agent_id.toUpperCase()}</span>
-                      <span className="sub">
+                      <span className="sub" title={a.state === 'healthy' ? metric.budget : metric.loop}>
                         {a.state !== 'healthy' ? `${a.state} · loop ${a.loop_score.toFixed(2)}` : `${Math.round((a.spend_usd / a.budget_usd) * 100)}% of budget`}
                       </span>
                     </span>

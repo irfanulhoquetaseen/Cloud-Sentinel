@@ -1,7 +1,8 @@
 import { livePoll, startLiveStream } from './utils/live';
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { api } from './api/client';
 import { TopBar } from './components/TopBar';
 import { LeftNav } from './components/LeftNav';
 import { ConnectionBanner } from './components/ConnectionBanner';
@@ -28,16 +29,23 @@ const queryClient = new QueryClient({
 
 const LayoutShell: React.FC = () => {
   const location = useLocation();
+  const health = useQuery({
+    queryKey: ['health'],
+    queryFn: ({ signal }) => api.getHealth(AbortSignal.any([signal, AbortSignal.timeout(12_000)])),
+    refetchInterval: (query) => query.state.dataUpdatedAt ? livePoll() : 1000,
+    retry: false,
+  });
   return (
     <div className="shell">
-      <LeftNav />
+      <LeftNav health={health.data} />
       <div className="content">
-        <TopBar />
-        <ConnectionBanner />
+        <TopBar health={health.data} />
         <main role="main" className="main">
-          <div key={location.pathname} className="page-enter">
-            <Outlet />
-          </div>
+          <ConnectionBanner health={health}>
+            <div key={location.pathname} className="page-enter">
+              <Outlet />
+            </div>
+          </ConnectionBanner>
         </main>
       </div>
     </div>

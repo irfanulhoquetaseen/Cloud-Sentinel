@@ -1,3 +1,4 @@
+import { MetricHint, metric } from './MetricHint';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Database, X } from 'lucide-react';
@@ -69,7 +70,7 @@ function MatchRow({ item, onOpen }: { item: SimilarIncidentItem; onOpen: (incide
       </div>
       <div className="fr-match-score">
         <span className="fr-chip">{doc.outcome || '—'}</span>
-        <div className="fr-between"><small>Similarity</small><strong className="fr-mono">{score.toFixed(2)}</strong></div>
+        <div className="fr-between"><small><MetricHint detail={metric.similarity}>Similarity</MetricHint></small><strong className="fr-mono">{score.toFixed(2)}</strong></div>
         <meter min={0} max={1} value={score} aria-label="Similarity" />
       </div>
     </li>
@@ -115,7 +116,7 @@ export function SeenBefore({ verdict, onUseFix }: { verdict: VerdictRow | null; 
   const fix = historicalFix(matches);
   return (
     <section className="fr-callout fr-tight" aria-label="Seen before">
-      <h3>Seen before: <span className="fr-mono">{matches.length}</span> similar {matches.length === 1 ? 'incident' : 'incidents'}</h3>
+      <h3>Seen before: <span className="fr-mono"><MetricHint detail={metric.matching}>{matches.length}</MetricHint></span> similar {matches.length === 1 ? 'incident' : 'incidents'}</h3>
       <a className="fr-link" href="#similar-past-incidents">Review similar incidents</a>
       {fix ? (
         <>

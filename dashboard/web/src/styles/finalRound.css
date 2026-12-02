@@ -1,12 +1,11 @@
 /* AL-1 panels, density and controls ported from the approved prototype. */
 :root {
-  --fr-control: 40px;
+  --fr-control: var(--control-size);
   --fr-control-small: 32px;
-  --fr-page-title: clamp(32px, 2.6vw, 40px);
-  --fr-panel-title: 20px;
-  --fr-body: 16px;
-  --fr-small: 14px;
-  --fr-label-size: 12px;
+  --fr-panel-title: var(--type-title-sm-size);
+  --fr-body: var(--type-body-size);
+  --fr-small: var(--type-body-sm-size);
+  --fr-label-size: var(--type-micro-size);
   --fr-dialog-width: 544px;
   --fr-score-width: 112px;
 }
@@ -180,8 +179,7 @@
 }
 .fr-dialog::backdrop { background: var(--color-veil); }
 
-.fr-settings { gap: var(--space-6); padding-top: var(--space-6); }
-.fr-page-title h1 { font-size: var(--fr-page-title); font-weight: 800; letter-spacing: -.035em; line-height: 1.22; }
+.fr-settings { gap: var(--space-6); }
 .fr-page-title p { margin-top: var(--space-2); }
 .fr-tabs {
   display: flex;
@@ -239,14 +237,6 @@
 .fr-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
 
 @media (min-width: 100rem) {
-  :root {
-    --fr-control: 44px;
-    --fr-page-title: 44px;
-    --fr-panel-title: 22px;
-    --fr-body: 18px;
-    --fr-small: 16px;
-    --fr-label-size: 14px;
-  }
   .fr-projector-only { display: block; }
   .fr-settings-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: var(--space-6); }
   .fr-settings-grid > .fr-stack, .fr-fieldset { gap: var(--space-6); }

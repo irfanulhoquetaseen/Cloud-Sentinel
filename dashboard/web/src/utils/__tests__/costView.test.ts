@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { ago, budgetUsed, compareSpend, fmtRoi, fmtUsd, runway } from '../costView';
 
 describe('fmtUsd', () => {
-  it('uses 2 decimals from $1, 3 under $1, 4 under a cent', () => {
+  it('uses four decimals below $1 and two from $1 onward', () => {
     expect(fmtUsd(132.12)).toBe('$132.12');
-    expect(fmtUsd(0.0779)).toBe('$0.078');
+    expect(fmtUsd(0.0779)).toBe('$0.0779');
     expect(fmtUsd(0.0021)).toBe('$0.0021');
-    expect(fmtUsd(12500)).toBe('$12.5k');
+    expect(fmtUsd(12500)).toBe('$12500.00');
+    expect(fmtUsd(0)).toBe('$0.0000');
+    expect(fmtUsd(1)).toBe('$1.00');
+    expect(fmtUsd(-0.0021)).toBe('-$0.0021');
+    expect(fmtUsd(null)).toBe('—');
   });
 });
 

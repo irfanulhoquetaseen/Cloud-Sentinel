@@ -1,3 +1,5 @@
+import { MetricHint, metric } from '../components/MetricHint';
+import { fmtUsd } from '../utils/costView';
 import { livePoll } from '../utils/live';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -151,10 +153,14 @@ export const IncidentsView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22, width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', width: '100%' }}>
       <PageHeader
         title="Incident Replay & Interventions Timeline"
-        summary={`${baseIncidents.length} incidents · ${actions.length} interventions logged · scrub any incident to see the agent's state at that moment.`}
+        summary={<>
+          <MetricHint detail={metric.incidents}>{baseIncidents.length} incidents</MetricHint>
+          {' · '}<MetricHint detail={metric.interventions}>{actions.length} interventions logged</MetricHint>
+          {' · Scrub any incident to see the agent’s state at that moment.'}
+        </>}
       />
 
       <Panel
@@ -177,6 +183,7 @@ export const IncidentsView: React.FC = () => {
                   key={inc.id}
                   type="button"
                   role="option"
+                  title={metric.savings}
                   aria-selected={sel}
                   data-testid={`incident-${inc.id}`}
                   onClick={() => {
@@ -200,9 +207,9 @@ export const IncidentsView: React.FC = () => {
                     </span>
                   </div>
                   <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)', marginTop: 2 }}>
-                    <span>{fmtTime(inc.start)} · {inc.events.length} events</span>
+                    <span title={metric.events}>{fmtTime(inc.start)} · {inc.events.length} events</span>
                     <span style={{ color: inc.saved_usd > 0 ? 'var(--color-state-healthy)' : undefined }}>
-                      {inc.saved_usd > 0 ? `+$${inc.saved_usd.toFixed(2)} saved` : '$0.00 saved'}
+                      {inc.saved_usd > 0 ? `+${fmtUsd(inc.saved_usd)} saved` : `${fmtUsd(0)} saved`}
                     </span>
                   </div>
                 </button>
@@ -234,7 +241,7 @@ export const IncidentsView: React.FC = () => {
                     if (!playing && clamped >= end) setT(start);
                     setPlaying((p) => !p);
                   }}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 'var(--space-2) var(--space-3)', backgroundColor: 'var(--color-accent)', color: 'var(--color-action-ink)', borderRadius: 10, fontWeight: 600, fontSize: 'var(--type-body-sm-size)' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 'var(--space-2) var(--space-3)', backgroundColor: 'var(--color-accent)', color: 'var(--color-action-ink)', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: 'var(--type-body-sm-size)' }}
                 >
                   {playing ? <Pause size={13} /> : <Play size={13} fill="currentColor" />} {playing ? 'Pause' : 'Play 4×'}
                 </button>
@@ -259,7 +266,7 @@ export const IncidentsView: React.FC = () => {
                   type="button"
                   aria-label="Copy share link"
                   onClick={copyLink}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 'var(--space-2) var(--space-3)', border: '1px solid var(--color-border)', borderRadius: 10, color: 'var(--color-text-primary)', fontSize: 'var(--type-body-sm-size)', fontWeight: 600 }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 'var(--space-2) var(--space-3)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', color: 'var(--color-text-primary)', fontSize: 'var(--type-body-sm-size)', fontWeight: 600 }}
                 >
                   <Link2 size={13} /> {copied === 'ok' ? 'Link copied' : copied === 'fail' ? 'Copy blocked: link shown' : 'Share'}
                 </button>
@@ -270,31 +277,31 @@ export const IncidentsView: React.FC = () => {
                 style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 'var(--space-3)', backgroundColor: 'var(--color-fill)', borderRadius: 'var(--radius-md)', padding: 'var(--space-4)' }}
               >
                 <div>
-                  <div className="kpi-label">STATE</div>
+                  <div className="kpi-label"><MetricHint detail={metric.state}>STATE</MetricHint></div>
                   <div style={{ marginTop: 4 }}>
                     {KNOWN_STATES.includes(snap.state) ? <StateBadge state={snap.state as AgentState} /> : <span>{snap.state}</span>}
                   </div>
                 </div>
                 <div>
-                  <div className="kpi-label">$/MIN</div>
+                  <div className="kpi-label"><MetricHint detail={metric.burn}>$/MIN</MetricHint></div>
                   <div className="tabular-nums" style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, marginTop: 4 }}>
-                    {snap.usd_per_min === null ? '—' : `$${snap.usd_per_min.toFixed(4)}`}
+                    {fmtUsd(snap.usd_per_min)}
                   </div>
                 </div>
                 <div>
-                  <div className="kpi-label">LOOP SCORE</div>
+                  <div className="kpi-label"><MetricHint detail={metric.loop}>LOOP SCORE</MetricHint></div>
                   <div className="tabular-nums" style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, marginTop: 4 }}>
                     {snap.loop_score === null ? '—' : snap.loop_score.toFixed(2)}
                   </div>
                 </div>
                 <div>
-                  <div className="kpi-label">MEMORY</div>
+                  <div className="kpi-label"><MetricHint detail={metric.memoryVersion}>MEMORY</MetricHint></div>
                   <div className="tabular-nums" style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, marginTop: 4 }}>
                     {snap.memory_version === null ? '—' : `v${snap.memory_version}`}
                   </div>
                 </div>
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <div className="kpi-label">VERDICT AT THIS MOMENT</div>
+                  <div className="kpi-label"><MetricHint detail={metric.verdict}>VERDICT AT THIS MOMENT</MetricHint></div>
                   <div style={{ marginTop: 4, fontSize: 'var(--type-body-sm-size)' }}>
                     {snap.verdict ? (
                       <>
@@ -326,10 +333,10 @@ export const IncidentsView: React.FC = () => {
                   <div className="fr-between"><dt>Breaker action</dt>
                     <dd><StateBadge state={intervention.title === 'PAUSE' ? 'paused' : 'killed'} /></dd>
                   </div>
-                  <div className="fr-between"><dt>First alert to intervention</dt>
+                  <div className="fr-between"><dt><MetricHint detail={metric.containment}>First alert to intervention</MetricHint></dt>
                     <dd className="fr-mono">{Math.round((intervention.ts - firstAlert.ts) / 1000)} s</dd>
                   </div>
-                  <div className="fr-between"><dt>Time of intervention</dt>
+                  <div className="fr-between"><dt><MetricHint detail={metric.actionTime}>Time of intervention</MetricHint></dt>
                     <dd><time dateTime={new Date(intervention.ts).toISOString()}>
                       {new Date(intervention.ts).toISOString().slice(11, 19)} UTC
                     </time></dd>
@@ -366,7 +373,7 @@ export const IncidentsView: React.FC = () => {
               </div>
               {act.usd_saved_estimate > 0 && (
                 <span className="tabular-nums" style={{ color: 'var(--color-state-healthy)', fontWeight: 600, fontSize: 'var(--type-micro-size)' }}>
-                  +${act.usd_saved_estimate.toFixed(2)} Saved
+                  <MetricHint detail={metric.savings}>+{fmtUsd(act.usd_saved_estimate)} Saved</MetricHint>
                 </span>
               )}
             </div>

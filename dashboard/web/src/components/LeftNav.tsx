@@ -1,20 +1,23 @@
+import { metric, useMetricTooltip } from './MetricHint';
+import { fmtUsd } from '../utils/costView';
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { LayoutDashboard, Cpu, ShieldAlert, Activity, DollarSign, Network, Menu, Play, Settings } from 'lucide-react';
 import { api } from '../api/client';
+import type { HealthResponse } from '../api/types';
 import { livePoll } from '../utils/live';
 import { DemoPanel } from './DemoPanel';
 import { ProgressRing } from './ui';
 
-export const LeftNav: React.FC = () => {
+export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
+  const budgetHint = useMetricTooltip(metric.fleetBudget);
 
-  const { data: pendingCalls } = useQuery({ queryKey: ['tool-calls', 'pending'], queryFn: () => api.getToolCalls('pending'), refetchInterval: livePoll });
-  const { data: pendingHeals } = useQuery({ queryKey: ['heal-proposals', 'pending'], queryFn: () => api.getHealProposals('pending'), refetchInterval: livePoll });
-  const { data: health } = useQuery({ queryKey: ['health'], queryFn: api.getHealth, refetchInterval: livePoll });
-  const { data: fleet } = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll });
+  const { data: pendingCalls } = useQuery({ queryKey: ['tool-calls', 'pending'], queryFn: () => api.getToolCalls('pending'), refetchInterval: livePoll, enabled: !!health });
+  const { data: pendingHeals } = useQuery({ queryKey: ['heal-proposals', 'pending'], queryFn: () => api.getHealProposals('pending'), refetchInterval: livePoll, enabled: !!health });
+  const { data: fleet } = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll, enabled: !!health });
 
   const pendingCount = (pendingCalls?.items?.length || 0) + (pendingHeals?.items?.length || 0);
   const isDemo = health?.mode === 'fake' || health?.mode === 'mock' || import.meta.env.VITE_DEMO === '1';
@@ -88,18 +91,20 @@ export const LeftNav: React.FC = () => {
 
       <div style={{ flex: 1 }} />
 
-      <NavLink to="/cost" className="card card-hover sb-hide" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16 }}>
+      {fleet && <NavLink to="/cost" className="card card-hover sb-hide" {...budgetHint.trigger}
+        style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-3)' }}>
         <ProgressRing value={budget > 0 ? spend / budget : 0} label="Fleet budget used" />
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Fleet budget used</div>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>${spend.toFixed(2)}</div>
-          <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>
-            of ${budget.toFixed(2)} · {halted} halted
+          <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>Fleet budget used</div>
+          <div style={{ fontSize: 'var(--type-body-size)', fontWeight: 700 }}>{fmtUsd(spend)}</div>
+          <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
+            of {fmtUsd(budget)} · {halted} halted
           </div>
         </div>
-      </NavLink>
+        {budgetHint.tooltip}
+      </NavLink>}
 
-      {demoOpen && isDemo && <DemoPanel onClose={() => setDemoOpen(false)} />}
+      {isDemo && <DemoPanel open={demoOpen} onClose={() => setDemoOpen(false)} />}
     </nav>
   );
 };

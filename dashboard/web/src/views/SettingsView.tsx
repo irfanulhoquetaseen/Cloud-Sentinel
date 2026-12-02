@@ -1,3 +1,4 @@
+import { MetricHint, metric } from '../components/MetricHint';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CircuitBoard, Database, Upload } from 'lucide-react';
@@ -246,9 +247,9 @@ function MemoryImportSettings() {
               <table className="fr-table" aria-label="Memory import results">
                 <thead><tr><th scope="col">Result</th><th scope="col">Count</th><th scope="col">Line / detail</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">Imported</th><td className="fr-mono">{result.imported}</td><td>—</td></tr>
-                  <tr><th scope="row">Skipped</th><td className="fr-mono">{result.skipped}</td><td>{result.skipped ? 'Duplicate incidents' : '—'}</td></tr>
-                  <tr><th scope="row">Errors</th><td className="fr-mono">{result.errors.length}</td><td>{result.errors.length ? 'See details below' : '—'}</td></tr>
+                  <tr><th scope="row"><MetricHint detail={metric.imported}>Imported</MetricHint></th><td className="fr-mono">{result.imported}</td><td>—</td></tr>
+                  <tr><th scope="row"><MetricHint detail={metric.skipped}>Skipped</MetricHint></th><td className="fr-mono">{result.skipped}</td><td>{result.skipped ? 'Duplicate incidents' : '—'}</td></tr>
+                  <tr><th scope="row"><MetricHint detail={metric.importErrors}>Errors</MetricHint></th><td className="fr-mono">{result.errors.length}</td><td>{result.errors.length ? 'See details below' : '—'}</td></tr>
                   {result.errors.map(({ line, message }, index) => (
                     <tr key={index}><th scope="row">Error detail</th><td>—</td><td>{line > 0 && <>Line <code>{line}</code> · </>}{message}</td></tr>
                   ))}
