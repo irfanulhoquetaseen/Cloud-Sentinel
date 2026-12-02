@@ -480,7 +480,7 @@
             </button>
           </div>
           <section
-            class="settings-grid"
+            class="settings-grid settings-workspace"
             role="tabpanel"
             id="settings-judge"
             aria-labelledby="tab-judge"
@@ -675,10 +675,29 @@
                   </p>
                 </div>
               </section>
+              <section class="panel projector-only settings-guide">
+                <header class="panel-head"><h2>Judge routing</h2></header>
+                <ul class="panel-body guide-list">
+                  <li class="tight">
+                    <strong>Automatic selection</strong>
+                    <p>
+                      With <code>JUDGE_PROVIDER=auto</code>, the server prefers
+                      a configured Claude provider, then Gemini.
+                    </p>
+                  </li>
+                  <li class="tight">
+                    <strong>Deterministic fallback</strong>
+                    <p>
+                      If a provider cannot answer or times out, local rules can
+                      still return a verdict.
+                    </p>
+                  </li>
+                </ul>
+              </section>
             </div>
           </section>
           <section
-            class="settings-grid"
+            class="settings-grid settings-workspace"
             role="tabpanel"
             id="settings-alerts"
             aria-labelledby="tab-alerts"
@@ -879,10 +898,36 @@
                   </p>
                 </div>
               </section>
+              <section class="panel projector-only settings-guide">
+                <header class="panel-head"><h2>Receiver checklist</h2></header>
+                <ul class="panel-body guide-list">
+                  <li class="tight">
+                    <strong>Use HTTPS</strong>
+                    <p>
+                      HTTP is accepted for loopback receivers during local
+                      development.
+                    </p>
+                  </li>
+                  <li class="tight">
+                    <strong>Set signing on the server</strong>
+                    <p>
+                      Configure <code>CS_WEBHOOK_SECRET</code> and verify
+                      <code>X-CS-Signature</code> at the receiver.
+                    </p>
+                  </li>
+                  <li class="tight">
+                    <strong>Check the receiver first</strong>
+                    <p>
+                      Use the test response to inspect feedback before enabling
+                      delivery.
+                    </p>
+                  </li>
+                </ul>
+              </section>
             </div>
           </section>
           <section
-            class="settings-grid"
+            class="settings-grid settings-workspace"
             role="tabpanel"
             id="settings-import"
             aria-labelledby="tab-import"
@@ -1108,6 +1153,24 @@
                     This prototype previews the upload locally.
                   </p>
                 </div>
+              </section>
+              <section class="panel projector-only settings-guide">
+                <header class="panel-head">
+                  <h2>Resolve import results</h2>
+                </header>
+                <ul class="panel-body guide-list">
+                  <li class="tight">
+                    <strong>Skipped</strong>
+                    <p>An identical incident already exists in memory.</p>
+                  </li>
+                  <li class="tight">
+                    <strong>Errors</strong>
+                    <p>
+                      Correct the fields on the reported lines and try the
+                      import again.
+                    </p>
+                  </li>
+                </ul>
               </section>
             </div>
           </section>

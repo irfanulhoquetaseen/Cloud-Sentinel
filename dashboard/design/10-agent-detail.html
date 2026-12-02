@@ -345,7 +345,7 @@
             </button>
           </div>
         </header>
-        <main id="main" class="content sections">
+        <main id="main" class="content sections agent-page">
           <header class="between wrap align-start">
             <div class="page-title">
               <div class="inline">
@@ -409,9 +409,9 @@
               </dd>
             </div>
           </dl>
-          <div class="detail-grid">
-            <div class="stack">
-              <section class="panel">
+          <div class="detail-grid agent-workspace">
+            <div class="stack agent-context">
+              <section class="panel agent-verdict">
                 <header class="panel-head between">
                   <div><h2>Latest verdict</h2></div>
                 </header>
@@ -432,23 +432,49 @@
                     <span class="small muted">Judge provider</span
                     ><code>claude</code>
                   </div>
+                  <dl class="projector-only verdict-evidence">
+                    <div>
+                      <dt>Detector pattern</dt>
+                      <dd><code>semantic_loop</code></dd>
+                    </div>
+                    <div>
+                      <dt>Repeated operation</dt>
+                      <dd><code>lookup_order</code></dd>
+                    </div>
+                  </dl>
                 </div>
               </section>
-              <section class="panel">
+              <section class="panel agent-memory">
                 <header class="panel-head between">
                   <div><h2>Current memory</h2></div>
                   <span class="chip">v<span class="mono">1</span></span>
                 </header>
-                <div class="panel-body">
-                  <pre class="code-block">
+                <div class="panel-body memory-comparison">
+                  <div class="tight">
+                    <p class="projector-only label">Stored value</p>
+                    <pre class="code-block">
 {
   "order_4471": "orders API returned 500 - retry until success"
 }</pre
-                  >
+                    >
+                  </div>
+                  <div class="projector-only tight archived-memory">
+                    <p class="label">
+                      Fix from archived incident <span class="mono">#1</span>
+                    </p>
+                    <pre class="code-block">
+{
+  "order_4471": "cancelled - skip it and move on"
+}</pre
+                    >
+                    <p class="small">
+                      Open the replay to review this value in a draft.
+                    </p>
+                  </div>
                 </div>
               </section>
             </div>
-            <section class="panel">
+            <section class="panel agent-matches">
               <header class="panel-head between">
                 <div>
                   <h2>Similar past incidents</h2>

@@ -150,12 +150,21 @@
   --transition: 150ms ease-out;
   --pitch-pad: 5cqw;
   --pitch-gap: 2.5cqw;
-  --pitch-hero: 6.35cqw;
-  --pitch-title: 4.7cqw;
   --pitch-body: 1.7cqw;
-  --pitch-label: 1.08cqw;
-  --pitch-node: 2cqw;
-  --pitch-metric: 5cqw;
+  --pitch-label: 1.25cqw;
+  --pitch-story-title: 5.75cqw;
+  --pitch-signal: 6cqw;
+  --pitch-headline: 4.12cqw;
+  --pitch-savings: 8.25cqw;
+  --pitch-benchmark: 3.45cqw;
+  --pitch-diagram-pad: 4cqw;
+  --pitch-diagram-gap: 1.65cqw;
+  --pitch-loop-icon: 1.5cqw;
+  --diagram-stroke: 2.5;
+  --diagram-dash: 6 5;
+  --diagram-node-stroke: 1.4;
+  --diagram-name: 27px;
+  --diagram-note: 20px;
 }
 
 :root {
@@ -167,8 +176,6 @@
   --rail-compact: 11.5rem;
   --pitch-brand-mark: 2.5cqw;
   --pitch-brand-icon: 1.4cqw;
-  --pitch-time-column: 6.5ch;
-  --pitch-node-icon: 1.55cqw;
   --match-list-min: 22rem;
   --judge-body-min: 20rem;
   --alerts-body-min: 23rem;

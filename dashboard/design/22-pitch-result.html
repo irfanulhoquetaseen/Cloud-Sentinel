@@ -10,7 +10,7 @@
   </head>
   <body>
     <div class="pitch-container">
-      <main class="pitch">
+      <main class="pitch pitch-result">
         <header class="between">
           <div class="brand">
             <span class="brand-mark"
@@ -36,38 +36,51 @@
           </div>
           <p class="label">The result</p>
         </header>
-        <div class="pitch-content">
-          <div class="stack">
-            <h1 class="pitch-title">
-              The breaker stopped<br />the runaway spend.
-            </h1>
-            <p>
-              The demo reports estimated savings. The benchmark measures the
-              control loop on a virtual clock.
-            </p>
+
+        <div class="pitch-outcome">
+          <h1>Two interventions contained the spend.</h1>
+          <div class="outcome-grid">
+            <section class="savings-hero" aria-labelledby="savings-label">
+              <h2 id="savings-label">Estimated savings · synthetic fleet</h2>
+              <p class="mono savings-total">$132.12</p>
+              <dl class="savings-breakdown">
+                <div>
+                  <dt>
+                    <span class="state paused">Paused</span> <code>beta</code>
+                  </dt>
+                  <dd class="mono">$2.52</dd>
+                </div>
+                <div>
+                  <dt>
+                    <span class="state killed">Killed</span> <code>gamma</code>
+                  </dt>
+                  <dd class="mono">$129.60</dd>
+                </div>
+              </dl>
+            </section>
+            <section class="benchmark-panel" aria-labelledby="benchmark-label">
+              <h2 id="benchmark-label">Measured benchmarks</h2>
+              <dl>
+                <div>
+                  <dt>Detection to heal</dt>
+                  <dd class="mono benchmark-value">6.0 s</dd>
+                  <dd>
+                    Virtual clock · <span class="mono">20/20</span> runs passed
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    Brain tick at <span class="mono">1,000</span> simulated
+                    agents
+                  </dt>
+                  <dd class="mono benchmark-value">129 ms</dd>
+                  <dd>
+                    p95 within a <span class="mono">1,000 ms</span> tick budget
+                  </dd>
+                </div>
+              </dl>
+            </section>
           </div>
-          <dl class="pitch-metrics">
-            <div class="pitch-card">
-              <dt>Estimated savings</dt>
-              <dd class="mono pitch-metric-value">$132.12</dd>
-              <dd class="pitch-metric-detail">Synthetic fleet ROI</dd>
-            </div>
-            <div class="pitch-card">
-              <dt>Interventions</dt>
-              <dd class="mono pitch-metric-value">2</dd>
-              <dd class="pitch-metric-detail">Pause beta · kill gamma</dd>
-            </div>
-            <div class="pitch-card">
-              <dt>Detection to heal</dt>
-              <dd class="mono pitch-metric-value">6.0 s</dd>
-              <dd class="pitch-metric-detail">Virtual clock · 20/20 runs</dd>
-            </div>
-          </dl>
-          <p>
-            At <span class="mono">1,000</span> simulated agents, the brain used
-            <span class="mono">129 ms</span> p95 of a
-            <span class="mono">1,000 ms</span> tick.
-          </p>
         </div>
         <p class="pitch-source">
           Sources · Mock C2 ROI report and measured pitch benchmarks ·

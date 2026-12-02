@@ -368,8 +368,8 @@
             >
           </header>
           <div data-state-group="replay" data-state="ready">
-            <div class="replay-grid">
-              <section class="panel">
+            <div class="replay-grid replay-workspace">
+              <section class="panel replay-track">
                 <header class="panel-head between">
                   <div>
                     <h2>Event timeline</h2>
@@ -603,103 +603,133 @@
                   </li>
                 </ol>
               </section>
-              <section class="panel">
-                <header class="panel-head between">
-                  <div><h2>Selected event</h2></div>
-                </header>
-                <div class="panel-body stack">
-                  <div class="stack" data-event-panel="0" hidden>
-                    <div class="tight">
-                      <p class="label">
-                        Evidence · <time datetime="03:14:06">03:14:06 UTC</time>
-                      </p>
-                      <h3>Repeated order lookup</h3>
-                      <p>
-                        Same intent repeated <span class="mono">14</span> times
-                        in <span class="mono">60s</span>.
-                      </p>
-                    </div>
-                  </div>
-                  <div class="stack" data-event-panel="1" hidden>
-                    <div class="tight">
-                      <p class="label">
-                        Alert · <time datetime="03:14:16">03:14:16 UTC</time>
-                      </p>
-                      <h3>Semantic loop flagged</h3>
-                      <p>
-                        Detector reported a loop score of
-                        <span class="mono">0.85</span>.
-                      </p>
-                    </div>
-                  </div>
-                  <div class="stack" data-event-panel="2">
-                    <div class="tight">
-                      <p class="label">
-                        Verdict · <time datetime="03:14:26">03:14:26 UTC</time>
-                      </p>
-                      <h3>Pause recommended</h3>
-                      <p>
-                        Claude returned PAUSE at
-                        <span class="mono">0.93</span> confidence.
-                      </p>
-                    </div>
-                    <div class="callout stack">
+              <div class="stack replay-sidebar">
+                <section class="panel replay-selection">
+                  <header class="panel-head between">
+                    <div><h2>Selected event</h2></div>
+                  </header>
+                  <div class="panel-body stack">
+                    <div class="stack" data-event-panel="0" hidden>
                       <div class="tight">
-                        <h3>
-                          Seen before: <span class="mono">2</span> similar
-                          incidents
-                        </h3>
-                        <p>
-                          History suggests updating <code>order_4471</code> so
-                          beta skips the cancelled order.
+                        <p class="label">
+                          Evidence ·
+                          <time datetime="03:14:06">03:14:06 UTC</time>
                         </p>
-                        <a
-                          class="text-link small"
-                          href="12-similar-incidents.html?source=verdict"
-                          >Review similar incidents</a
-                        >
+                        <h3>Repeated order lookup</h3>
+                        <p>
+                          Same intent repeated
+                          <span class="mono">14</span> times in
+                          <span class="mono">60s</span>.
+                        </p>
                       </div>
+                    </div>
+                    <div class="stack" data-event-panel="1" hidden>
+                      <div class="tight">
+                        <p class="label">
+                          Alert · <time datetime="03:14:16">03:14:16 UTC</time>
+                        </p>
+                        <h3>Semantic loop flagged</h3>
+                        <p>
+                          Detector reported a loop score of
+                          <span class="mono">0.85</span>.
+                        </p>
+                      </div>
+                    </div>
+                    <div class="stack" data-event-panel="2">
+                      <div class="tight">
+                        <p class="label">
+                          Verdict ·
+                          <time datetime="03:14:26">03:14:26 UTC</time>
+                        </p>
+                        <h3>Pause recommended</h3>
+                        <p>
+                          Claude returned PAUSE at
+                          <span class="mono">0.93</span> confidence.
+                        </p>
+                      </div>
+                      <div class="callout stack">
+                        <div class="tight">
+                          <h3>
+                            Seen before: <span class="mono">2</span> similar
+                            incidents
+                          </h3>
+                          <p>
+                            History suggests updating <code>order_4471</code> so
+                            beta skips the cancelled order.
+                          </p>
+                          <a
+                            class="text-link small"
+                            href="12-similar-incidents.html?source=verdict"
+                            >Review similar incidents</a
+                          >
+                        </div>
+                        <div class="form-actions">
+                          <button
+                            type="button"
+                            class="btn primary"
+                            data-use-fix
+                          >
+                            Use this fix
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="stack" data-event-panel="3" hidden>
+                      <div class="tight">
+                        <p class="label">
+                          Action · <time datetime="03:14:36">03:14:36 UTC</time>
+                        </p>
+                        <h3>Breaker paused beta</h3>
+                        <p>The agent stopped issuing repeated tool calls.</p>
+                      </div>
+                    </div>
+                    <div id="memory-draft" class="stack inset" hidden>
+                      <div class="field">
+                        <label for="draft-value"
+                          >Memory editor · <code>order_4471</code></label
+                        >
+                        <textarea
+                          id="draft-value"
+                          class="mono"
+                          rows="2"
+                        ></textarea>
+                      </div>
+                      <p class="small">
+                        Review the draft, then save and resume separately in the
+                        live dashboard.
+                      </p>
                       <div class="form-actions">
-                        <button type="button" class="btn primary" data-use-fix>
-                          Use this fix
+                        <button
+                          type="button"
+                          class="btn primary"
+                          data-save-draft
+                        >
+                          Save draft</button
+                        ><button type="button" class="btn" data-discard-draft>
+                          Discard
                         </button>
                       </div>
                     </div>
                   </div>
-                  <div class="stack" data-event-panel="3" hidden>
-                    <div class="tight">
-                      <p class="label">
-                        Action · <time datetime="03:14:36">03:14:36 UTC</time>
-                      </p>
-                      <h3>Breaker paused beta</h3>
-                      <p>The agent stopped issuing repeated tool calls.</p>
+                </section>
+                <section class="panel projector-only">
+                  <header class="panel-head"><h2>Containment</h2></header>
+                  <dl class="panel-body containment-summary">
+                    <div>
+                      <dt>Breaker outcome</dt>
+                      <dd><span class="state paused">Paused</span></dd>
                     </div>
-                  </div>
-                  <div id="memory-draft" class="stack inset" hidden>
-                    <div class="field">
-                      <label for="draft-value"
-                        >Memory editor · <code>order_4471</code></label
-                      >
-                      <textarea
-                        id="draft-value"
-                        class="mono"
-                        rows="2"
-                      ></textarea>
+                    <div>
+                      <dt>First recorded evidence to pause</dt>
+                      <dd class="mono containment-time">30 s</dd>
                     </div>
-                    <p class="small">
-                      Review the draft, then save and resume separately in the
-                      live dashboard.
-                    </p>
-                    <div class="form-actions">
-                      <button type="button" class="btn primary" data-save-draft>
-                        Save draft</button
-                      ><button type="button" class="btn" data-discard-draft>
-                        Discard
-                      </button>
+                    <div>
+                      <dt>Time of intervention</dt>
+                      <dd><time datetime="03:14:36">03:14:36 UTC</time></dd>
                     </div>
-                  </div>
-                </div>
-              </section>
+                  </dl>
+                </section>
+              </div>
             </div>
           </div>
           <section class="panel" data-variant-container hidden>

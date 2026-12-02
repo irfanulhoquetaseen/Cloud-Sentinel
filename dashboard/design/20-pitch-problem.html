@@ -10,7 +10,7 @@
   </head>
   <body>
     <div class="pitch-container">
-      <main class="pitch">
+      <main class="pitch pitch-problem">
         <header class="between">
           <div class="brand">
             <span class="brand-mark"
@@ -36,41 +36,53 @@
           </div>
           <p class="label">The problem</p>
         </header>
-        <div class="pitch-split">
-          <div class="pitch-content">
-            <h1 class="pitch-hero">One failed lookup becomes a loop.</h1>
+
+        <div class="pitch-story">
+          <div class="pitch-problem-copy">
+            <h1>The order failed.<br />Beta kept asking.</h1>
             <p>
-              Beta keeps asking for the same order status in new words. Each
-              retry spends more of the fleet’s budget.
+              Beta rephrased the same status request after the orders API
+              failed. Each retry spent more of the fleet’s budget.
             </p>
           </div>
-          <section class="pitch-card sections">
-            <div class="between">
-              <h2 class="mono">ShopBD / beta</h2>
-              <span class="state suspicious">Suspicious</span>
-            </div>
-            <ol class="pitch-events">
+          <figure class="problem-loop">
+            <figcaption class="problem-metric">
+              <strong class="mono">14</strong>
+              <div>
+                <h2>Attempts in <span class="mono">60s</span></h2>
+                <p>Same order, same intent</p>
+              </div>
+            </figcaption>
+            <ol class="loop-cycle" aria-label="Repeated order lookup cycle">
+              <li><span>Look up order</span><code>4471</code></li>
+              <li><span>Orders API fails</span><code>HTTP 500</code></li>
               <li>
-                <time datetime="03:14:06">03:14:06</time
-                ><span>Order status requests repeat</span>
-              </li>
-              <li>
-                <time datetime="03:14:16">03:14:16</time
-                ><span>Semantic loop flagged</span>
-              </li>
-              <li>
-                <time datetime="03:14:26">03:14:26</time
-                ><span>Judge recommends pause</span>
+                <span>Rephrase the request</span
+                ><svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="lucide lucide-undo2"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M9 14 4 9l5-5"></path>
+                  <path
+                    d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"
+                  ></path>
+                </svg>
               </li>
             </ol>
-            <div class="callout">
-              <strong
-                ><span class="mono">14</span> tries in
-                <span class="mono">60s</span></strong
-              >
-              · same order, same intent
-            </div>
-          </section>
+            <p class="loop-belief">
+              Stored belief <strong>“Retry until success”</strong>
+            </p>
+          </figure>
         </div>
         <p class="pitch-source">
           Source · Synthetic ShopBD order incident in the CloudSentinel mock C2

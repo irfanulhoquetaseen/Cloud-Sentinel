@@ -10,7 +10,7 @@
   </head>
   <body>
     <div class="pitch-container">
-      <main class="pitch">
+      <main class="pitch pitch-architecture">
         <header class="between">
           <div class="brand">
             <span class="brand-mark"
@@ -36,264 +36,118 @@
           </div>
           <p class="label">Architecture</p>
         </header>
-        <div class="pitch-content">
-          <h1 class="pitch-title">
-            The circuit breaker sits<br />outside the agent.
-          </h1>
-          <div class="flow-grid" aria-label="Telemetry and control path">
-            <section class="flow-node">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="lucide lucide-cpu"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <rect width="16" height="16" x="4" y="4" rx="2"></rect>
-                <rect width="6" height="6" x="9" y="9" rx="1"></rect>
-                <path d="M15 2v2"></path>
-                <path d="M15 20v2"></path>
-                <path d="M2 15h2"></path>
-                <path d="M2 9h2"></path>
-                <path d="M20 15h2"></path>
-                <path d="M20 9h2"></path>
-                <path d="M9 2v2"></path>
-                <path d="M9 20v2"></path>
-              </svg>
-              <h2>Agents</h2>
-              <p>OpenTelemetry spans from the SDK.</p>
-              <span class="flow-arrow" aria-hidden="true"
-                ><svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="lucide lucide-arrow-right"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d="M5 12h14"></path>
-                  <path d="m12 5 7 7-7 7"></path></svg
-              ></span>
-            </section>
-            <section class="flow-node">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="lucide lucide-cable"
-                aria-hidden="true"
-                focusable="false"
+
+        <div class="pitch-system">
+          <h1>The circuit breaker runs outside the agent.</h1>
+          <svg
+            class="system-flow"
+            viewBox="0 0 1440 536"
+            role="img"
+            aria-labelledby="system-title system-desc"
+          >
+            <title id="system-title">
+              CloudSentinel telemetry and control flow
+            </title>
+            <desc id="system-desc">
+              Agents send OpenTelemetry spans to the collector, which writes to
+              the event store. The brain reads spans and writes decisions,
+              consults the judge and incident memory, and tells the executor to
+              pause, resume, or kill an agent. Dashboard and MCP connect to the
+              control API, which reads and writes the event store.
+            </desc>
+            <defs>
+              <marker
+                id="flow-arrow"
+                viewBox="0 0 10 10"
+                markerWidth="7"
+                markerHeight="7"
+                refX="9"
+                refY="5"
+                orient="auto-start-reverse"
               >
                 <path
-                  d="M17 21v-2a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1"
-                ></path>
-                <path d="M19 15V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V9"></path>
-                <path d="M21 21v-2h-4"></path>
-                <path d="M3 5h4V3"></path>
-                <path
-                  d="M7 5a1 1 0 0 1 1 1v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1V3"
-                ></path>
-              </svg>
-              <h2>Collector</h2>
-              <p>Receives and normalizes spans.</p>
-              <span class="flow-arrow" aria-hidden="true"
-                ><svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
+                  d="M1 1 9 5 1 9"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="lucide lucide-arrow-right"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d="M5 12h14"></path>
-                  <path d="m12 5 7 7-7 7"></path></svg
-              ></span>
-            </section>
-            <section class="flow-node hinge">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="lucide lucide-circuit-board"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <rect width="18" height="18" x="3" y="3" rx="2"></rect>
-                <path d="M11 9h4a2 2 0 0 0 2-2V3"></path>
-                <circle cx="9" cy="9" r="2"></circle>
-                <path d="M7 21v-4a2 2 0 0 1 2-2h4"></path>
-                <circle cx="15" cy="15" r="2"></circle>
-              </svg>
-              <h2>Brain</h2>
-              <p>Checks limits, detects loops, and decides.</p>
-              <span class="flow-arrow" aria-hidden="true"
-                ><svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="lucide lucide-arrow-right"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d="M5 12h14"></path>
-                  <path d="m12 5 7 7-7 7"></path></svg
-              ></span>
-            </section>
-            <section class="flow-node">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="lucide lucide-server"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect>
-                <rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect>
-                <line x1="6" x2="6.01" y1="6" y2="6"></line>
-                <line x1="6" x2="6.01" y1="18" y2="18"></line>
-              </svg>
-              <h2>Executor</h2>
-              <p>Pauses, resumes, or kills the workload.</p>
-            </section>
-          </div>
-          <section class="flow-secondary" aria-label="Brain integrations">
-            <p class="label">Connected to the brain</p>
-            <div class="flow-grid">
-              <section class="flow-node">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="lucide lucide-git-branch"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <line x1="6" x2="6" y1="3" y2="15"></line>
-                  <circle cx="18" cy="6" r="3"></circle>
-                  <circle cx="6" cy="18" r="3"></circle>
-                  <path d="M18 9a9 9 0 0 1-9 9"></path>
-                </svg>
-                <h2>Judge</h2>
-                <p>Assesses uncertain cases.</p>
-              </section>
-              <section class="flow-node">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="lucide lucide-database"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-                  <path d="M3 5V19A9 3 0 0 0 21 19V5"></path>
-                  <path d="M3 12A9 3 0 0 0 21 12"></path>
-                </svg>
-                <h2>Incident memory</h2>
-                <p>Retrieves similar incidents and fixes.</p>
-              </section>
-              <section class="flow-node">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="lucide lucide-layout-grid"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <rect width="7" height="7" x="3" y="3" rx="1"></rect>
-                  <rect width="7" height="7" x="14" y="3" rx="1"></rect>
-                  <rect width="7" height="7" x="14" y="14" rx="1"></rect>
-                  <rect width="7" height="7" x="3" y="14" rx="1"></rect>
-                </svg>
-                <h2>Dashboard</h2>
-                <p>Operators review and intervene.</p>
-              </section>
-              <section class="flow-node">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="lucide lucide-terminal"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <polyline points="4 17 10 11 4 5"></polyline>
-                  <line x1="12" x2="20" y1="19" y2="19"></line>
-                </svg>
-                <h2>MCP</h2>
-                <p>Supervisors inspect and act through tools.</p>
-              </section>
-            </div>
-          </section>
+                  stroke-width="1.7"
+                />
+              </marker>
+            </defs>
+            <g class="system-edges" marker-end="url(#flow-arrow)">
+              <path d="M224 276H288" />
+              <path d="M484 276H548" />
+              <path d="M744 276H810" marker-start="url(#flow-arrow)" />
+              <path d="M1060 276H1186" />
+              <path d="M1310 220V34H126V220" />
+            </g>
+            <g
+              class="system-edges system-edges-support"
+              marker-end="url(#flow-arrow)"
+            >
+              <path d="M869 220V177H829V153" marker-start="url(#flow-arrow)" />
+              <path
+                d="M1002 220V177H1064V153"
+                marker-start="url(#flow-arrow)"
+              />
+              <path d="M646 410V332" marker-start="url(#flow-arrow)" />
+              <path d="M394 458H548" />
+              <path d="M898 458H744" />
+            </g>
+            <g class="system-route-label">
+              <rect x="540" y="18" width="360" height="32" rx="4" />
+              <text x="720" y="40" text-anchor="middle">
+                Runtime control · pause / resume / kill
+              </text>
+              <text x="256" y="259" text-anchor="middle">OTLP</text>
+              <text x="1123" y="259" text-anchor="middle">Decision</text>
+            </g>
+            <g class="system-node">
+              <rect x="28" y="220" width="196" height="112" rx="8" />
+              <text x="50" y="268">Agents</text>
+              <text class="system-note" x="50" y="297">SDK telemetry</text>
+              <rect x="288" y="220" width="196" height="112" rx="8" />
+              <text x="310" y="268">Collector</text>
+              <text class="system-note" x="310" y="297">Normalizes spans</text>
+              <rect x="548" y="220" width="196" height="112" rx="8" />
+              <text x="570" y="268">Event store</text>
+              <text class="system-note" x="570" y="297">
+                Spans and verdicts
+              </text>
+              <rect x="1186" y="220" width="226" height="112" rx="8" />
+              <text x="1208" y="268">Executor</text>
+              <text class="system-note" x="1208" y="297">
+                Docker / Kubernetes
+              </text>
+            </g>
+            <g class="system-node system-brain">
+              <rect x="810" y="220" width="250" height="112" rx="8" />
+              <text x="834" y="268">Brain engine</text>
+              <text class="system-note" x="834" y="297">
+                Limits, loops, verdicts
+              </text>
+            </g>
+            <g class="system-node system-support">
+              <rect x="724" y="78" width="210" height="75" rx="8" />
+              <text x="745" y="110">Judge</text>
+              <text class="system-note" x="745" y="135">Uncertain cases</text>
+              <rect x="948" y="78" width="231" height="75" rx="8" />
+              <text x="969" y="110">Incident memory</text>
+              <text class="system-note" x="969" y="135">
+                Prior cases and fixes
+              </text>
+              <rect x="198" y="410" width="196" height="96" rx="8" />
+              <text x="219" y="451">Dashboard</text>
+              <text class="system-note" x="219" y="477">Human operators</text>
+              <rect x="548" y="410" width="196" height="96" rx="8" />
+              <text x="569" y="451">Control API</text>
+              <text class="system-note" x="569" y="477">
+                Read and intervene
+              </text>
+              <rect x="898" y="410" width="196" height="96" rx="8" />
+              <text x="919" y="451">MCP</text>
+              <text class="system-note" x="919" y="477">Supervisor tools</text>
+            </g>
+          </svg>
         </div>
         <p class="pitch-source">
           Source · CloudSentinel architecture and final-round contracts
