@@ -322,6 +322,7 @@ def test_public_search_uses_configured_limit_and_explicit_override(store, monkey
     ("invalid-vector", ValueError),
 ])
 def test_provider_failure_preserves_incident_memory(store, monkeypatch, provider, failure, error_type):
+    monkeypatch.setattr("telemetry.memory.embed.settings", SimpleNamespace(gemini_api_key="synthetic"))
     store.embedder = Embedder(provider, "test-model")
 
     def respond(url, **kwargs):
