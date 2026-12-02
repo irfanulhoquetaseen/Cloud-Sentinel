@@ -770,6 +770,33 @@ design change, and it is not part of TM-3.
 - The `hash` embedder only. A semantic embedder was not measured.
 - Two runs, one call per incident each.
 
+### Security note: fixes from imported memory (known limit, not changed)
+
+`POST /v1/memory/import` (it needs the API token) lets someone add incidents with any `pattern`, `fix`
+and `outcome`, including `outcome: healed`. Heal reuse (`reuse_fix` in `brain/memory_hint.py`) trusts a
+stored fix when the best match has the verdict's pattern, ended "healed" and scores at least
+`CS_MEMORY_MIN_SCORE`. If the LLM judge left its patch or fix empty, a stored fix that is a JSON patch
+becomes the verdict's patch, and a text fix becomes `suggested_fix` (cut to 300 characters). So a
+poisoned import can put a patch in front of the heal engine.
+
+What limits the harm:
+
+- The patch goes through the same `validate()` in `brain/heal.py` as a patch from the judge: only
+  `memory` or `tool_policy`, at most 5 memory ops, a key must already exist or be named by the finding,
+  values of at most 500 characters that do not read like instructions, and the budget keys are never
+  touched.
+- `CS_AUTOHEAL_MIN_CONFIDENCE` and the verified heal still decide whether it is applied or goes to a human.
+- The judge reads stored incidents as data, never as instructions (the SECURITY line of the
+  `memory-v1` prompt).
+
+What is left: a `tool_policy` patch from an import can still make a named tool "deny" or "approval" for
+a matching agent, and a `memory` patch can still set a short value on a key the finding names. Both
+still pass the checks above and the confidence gate.
+
+Not done, on purpose: restricting heal reuse to text fixes for documents of `kind` `import` would change
+the behaviour that the ablation above measured, and the plan did not ask for it. If memory is filled
+from a source that is not trusted, import only text fixes, or keep `CS_MEMORY_ENABLED` off.
+
 ### Demo: `python -m brain --fake` with incident memory
 
 Settings: `CS_MEMORY_ENABLED=true` (the brain then seeds the 20 synthetic ShopBD incidents),
