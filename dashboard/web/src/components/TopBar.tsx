@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, Search, ChevronDown } from 'lucide-react';
 import { api } from '../api/client';
 import { livePoll } from '../utils/live';
+import { ThemeToggle } from './ThemeToggle';
 
 const PAGES = [
   { label: 'Fleet Overview', to: '/fleet' },
@@ -12,6 +13,7 @@ const PAGES = [
   { label: 'Incidents Replay', to: '/incidents' },
   { label: 'Cost & ROI', to: '/cost' },
   { label: 'Fleet Graph', to: '/graph' },
+  { label: 'Settings', to: '/settings' },
 ];
 
 export function searchItems(q: string, agentIds: string[]): { label: string; to: string; kind: 'agent' | 'page' }[] {
@@ -92,7 +94,7 @@ export const TopBar: React.FC = () => {
   const ok = health?.ok !== false && !!health;
 
   return (
-    <header role="banner" style={{ position: 'sticky', top: 0, zIndex: 15, display: 'flex', alignItems: 'center', gap: 12, padding: '16px 28px 10px', background: 'var(--color-header-glass)', backdropFilter: 'saturate(1.2)' }}>
+    <header className="command-bar-shell" style={{ position: 'sticky', top: 0, zIndex: 15, display: 'flex', alignItems: 'center', gap: 12, padding: '16px 28px 10px', background: 'var(--color-header-glass)' }}>
       <div style={{ position: 'relative', width: 'min(420px, 40vw)' }}>
         <Search size={16} color="var(--color-text-muted)" style={{ position: 'absolute', left: 14, top: 12 }} />
         <input
@@ -111,17 +113,24 @@ export const TopBar: React.FC = () => {
             else if (e.key === 'Enter' && results[active]) go(results[active].to);
             else if (e.key === 'Escape') inputRef.current?.blur();
           }}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open && results.length > 0}
+          aria-controls={open && results.length > 0 ? 'command-search-results' : undefined}
+          aria-activedescendant={open && results[active] ? `command-result-${active}` : undefined}
+          aria-keyshortcuts="Control+K Meta+K"
           placeholder="Search agents and pages"
           aria-label="Search agents and pages"
-          style={{ width: '100%', height: 42, padding: '0 64px 0 40px', borderRadius: 14, border: 'none', background: 'var(--color-surface)', boxShadow: 'var(--ring)', fontSize: 13.5, color: 'var(--color-text-primary)', outline: 'none' }}
+          style={{ width: '100%', height: 42, padding: '0 64px 0 40px', borderRadius: 14, border: 'none', background: 'var(--color-surface)', boxShadow: 'var(--ring)', fontSize: 13.5, color: 'var(--color-text-primary)' }}
         />
         <span className="kbd" style={{ position: 'absolute', right: 10, top: 10 }}>{isMac ? '⌘K' : 'Ctrl K'}</span>
         {open && results.length > 0 && (
-          <div role="listbox" aria-label="Search results" className="card pop-in" style={{ position: 'absolute', top: 48, left: 0, right: 0, padding: 6, zIndex: 30, boxShadow: 'var(--shadow-pop)' }}>
+          <div id="command-search-results" role="listbox" aria-label="Search results" className="card pop-in" style={{ position: 'absolute', top: 48, left: 0, right: 0, padding: 6, zIndex: 30, boxShadow: 'var(--shadow-pop)' }}>
             {results.map((r, i) => (
               <button
                 key={r.to}
                 type="button"
+                id={`command-result-${i}`}
                 role="option"
                 aria-selected={i === active}
                 onMouseDown={(e) => e.preventDefault()}
@@ -148,10 +157,11 @@ export const TopBar: React.FC = () => {
         </span>
       )}
 
+      <ThemeToggle />
       <Link to="/approvals" aria-label={`Approvals: ${pending} waiting`} className="corner-btn" style={{ width: 42, height: 42, borderRadius: 13, background: 'var(--color-surface)', boxShadow: 'var(--ring)', position: 'relative' }}>
         <Bell size={17} />
         {pending > 0 && (
-          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: 'var(--color-accent)', color: '#fff', fontSize: 10.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--color-canvas)' }}>
+          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: 'var(--color-accent)', color: 'var(--color-action-ink)', fontSize: 10.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--color-canvas)' }}>
             {pending}
           </span>
         )}
@@ -162,14 +172,13 @@ export const TopBar: React.FC = () => {
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          aria-label="Operator menu"
           onClick={() => {
             setMenuOpen((o) => !o);
             setMenuNote(null);
           }}
           style={{ display: 'flex', alignItems: 'center', gap: 10, height: 42, padding: '0 12px 0 6px', borderRadius: 14, background: 'var(--color-surface)', boxShadow: 'var(--ring)', textAlign: 'left' }}
         >
-          <span className="avatar">OP</span>
+          <span className="avatar" aria-hidden="true">OP</span>
           <span style={{ lineHeight: 1.15 }}>
             <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>Operator</span>
             <span style={{ display: 'block', fontSize: 11.5, color: 'var(--color-text-muted)' }}>dashboard · C2</span>

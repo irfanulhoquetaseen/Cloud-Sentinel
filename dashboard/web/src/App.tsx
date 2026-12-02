@@ -12,7 +12,9 @@ import { ApprovalsView } from './views/ApprovalsView';
 import { IncidentsView } from './views/IncidentsView';
 import { CostView } from './views/CostView';
 import { GraphView } from './views/GraphView';
+import { SettingsView } from './views/SettingsView';
 import './styles/base.css';
+import './styles/finalRound.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -62,6 +64,7 @@ export const App: React.FC = () => {
               <Route path="incidents/:incidentId" element={<IncidentsView />} />
               <Route path="cost" element={<CostView />} />
               <Route path="graph" element={<GraphView />} />
+              <Route path="settings" element={<SettingsView />} />
               <Route path="*" element={<Navigate to="/fleet" replace />} />
             </Route>
           </Routes>

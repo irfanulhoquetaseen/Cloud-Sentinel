@@ -104,7 +104,7 @@ export const GraphFlow: React.FC<GraphFlowProps> = ({ feed, paused }) => {
             fontSize: 12,
             fontWeight: 600,
             color: 'var(--color-text-primary)',
-            background: '#fff',
+            background: 'var(--color-surface)',
             border: `2px solid ${isLast ? 'var(--chart-indigo)' : 'var(--color-border)'}`,
             borderRadius: 12,
             padding: '6px 12px',
@@ -119,21 +119,21 @@ export const GraphFlow: React.FC<GraphFlowProps> = ({ feed, paused }) => {
   const edges: Edge[] = useMemo(
     () =>
       model.edges.map((e) => {
-        const color = e.inCycle ? 'var(--chart-red)' : '#9a96a8';
+        const color = e.inCycle ? 'var(--chart-red)' : 'var(--color-control-border)';
         return {
           id: `${e.source}->${e.target}`,
           source: e.source,
           target: e.target,
           label: e.count > 0 ? String(e.count) : undefined,
           animated: e.inCycle && !paused,
-          markerEnd: { type: MarkerType.ArrowClosed, color: e.inCycle ? '#f0402f' : '#9a96a8' },
+          markerEnd: { type: MarkerType.ArrowClosed, color },
           style: {
             stroke: color,
             strokeWidth: e.inCycle ? 3 : 1 + Math.min(3, e.count / 4),
             strokeDasharray: e.dashed ? '5 4' : undefined,
           },
           labelStyle: { fill: 'var(--color-text-primary)', fontFamily: 'var(--font-mono)', fontSize: 11 },
-          labelBgStyle: { fill: '#fafaff' },
+          labelBgStyle: { fill: 'var(--color-surface-elevated)' },
           type: 'default',
         } as Edge;
       }),

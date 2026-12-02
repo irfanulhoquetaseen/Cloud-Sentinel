@@ -189,7 +189,6 @@ export const JsonEditor: React.FC<JsonEditorProps> = ({
             lineHeight: '1.5',
             padding: 'var(--space-3)',
             border: 'none',
-            outline: 'none',
             resize: 'vertical',
             width: '100%',
             whiteSpace: 'pre',
