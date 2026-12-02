@@ -9,9 +9,12 @@ items.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from dataclasses import replace
 from typing import Optional
+
+import httpx
 
 from brain import postmortem as brain_postmortem
 from brain.detectors import Finding, Level, evaluate
@@ -163,13 +166,49 @@ def recent(cfg: Settings, limit: int, lister=None) -> dict:
     return memory_recent_view(limit, cfg.memory_enabled, docs)
 
 
+# Is the Ollama server up? OLLAMA_URL always has a default, so having it says nothing. The answer is
+# kept for a few seconds, so a dashboard that polls /v1/judge/providers cannot hammer the server.
+OLLAMA_CHECK_TIMEOUT_SECONDS = 0.5
+OLLAMA_CHECK_CACHE_SECONDS = 10.0
+_ollama_seen: dict[str, tuple[float, bool]] = {}   # url -> (when checked, did it answer)
+_ollama_lock = threading.Lock()
+
+
+def _probe_ollama(url: str) -> bool:
+    """True if the Ollama server at `url` answers GET /api/tags within the timeout. Never raises."""
+    try:
+        # trust_env=False: a system proxy must not be asked about the local model server
+        with httpx.Client(base_url=url, timeout=OLLAMA_CHECK_TIMEOUT_SECONDS, trust_env=False) as client:
+            return client.get("/api/tags").status_code == 200
+    except Exception:   # not running, a wrong URL, too slow: all of them mean "cannot be asked now"
+        return False
+
+
+def ollama_answers(url: str) -> bool:
+    """`_probe_ollama`, remembered for OLLAMA_CHECK_CACHE_SECONDS (a failure is remembered too)."""
+    now = time.monotonic()
+    with _ollama_lock:
+        seen = _ollama_seen.get(url)
+        if seen and now - seen[0] < OLLAMA_CHECK_CACHE_SECONDS:
+            return seen[1]
+    answered = _probe_ollama(url)   # outside the lock: a slow check must not block other requests
+    with _ollama_lock:
+        _ollama_seen[url] = (time.monotonic(), answered)
+    return answered
+
+
 def providers(cfg: Settings, active: str) -> dict:
-    """GET /v1/judge/providers. `active` is the judge the brain really uses. Never a key or a URL."""
+    """
+    GET /v1/judge/providers. `active` is the judge the brain really uses. Never a key or a URL.
+
+    `configured` means the provider can be asked now: a key (claude, gemini), all three settings
+    (openai_compat) or a server that answers within half a second (ollama).
+    """
     active = active if active in JUDGE_PROVIDERS else "fallback"
     setup = {
         "claude": (bool(cfg.anthropic_api_key), cfg.claude_model),
         "gemini": (bool(cfg.gemini_api_key), cfg.gemini_model),
-        "ollama": (bool(cfg.ollama_url), cfg.ollama_model),
+        "ollama": (bool(cfg.ollama_url) and ollama_answers(cfg.ollama_url), cfg.ollama_model),
         "openai_compat": (bool(cfg.openai_compat_base_url and cfg.openai_compat_api_key
                                and cfg.openai_compat_model), cfg.openai_compat_model),
         "fallback": (True, ""),
