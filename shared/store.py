@@ -28,6 +28,15 @@ TABLES = ("agents", "spans", "agent_metrics", "alerts", "verdicts", "actions", "
 JSON_COLUMNS = ("tool_args", "params", "content", "args", "final_args", "detail", "patch", "baseline",
                 "similar_incidents")
 
+# Narrow analytics projection: prompts, tool arguments and free-text reasons stay out.
+WAREHOUSE_COLUMNS = {
+    "spans": ("id", "agent_id", "created_at", "cost_usd"),
+    "verdicts": ("id", "agent_id", "created_at", "action", "pattern"),
+    "actions": ("id", "agent_id", "created_at", "action", "usd_saved_estimate"),
+    "alerts": ("id", "agent_id", "created_at", "rule"),
+    "tool_calls": ("id", "agent_id", "created_at", "tool_name", "decision", "decided_by"),
+}
+
 
 def _since_iso(minutes: float) -> str:
     return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
@@ -91,6 +100,8 @@ class Store(Protocol):
     def list_agents(self) -> list[dict]: ...
     def get_agent(self, agent_id: str) -> Optional[dict]: ...
     def spans_after(self, last_id: int, limit: int = 2000) -> list[dict]: ...
+    def warehouse_page(self, table: str, after_id: int, limit: int = 1000) -> list[dict]: ...
+    def warehouse_highwater(self, table: str) -> int: ...
     def recent_spans(self, minutes: float = 5, agent_id: Optional[str] = None) -> list[dict]: ...
     def recent_metrics(self, minutes: float = 5, agent_id: Optional[str] = None) -> list[dict]: ...
     def recent_alerts(self, limit: int = 50) -> list[dict]: ...
@@ -539,6 +550,18 @@ class LocalStore:
     def spans_after(self, last_id: int, limit: int = 2000) -> list[dict]:
         return self._select("select * from spans where id > ? order by id limit ?", (last_id, limit))
 
+    def warehouse_page(self, table: str, after_id: int, limit: int = 1000) -> list[dict]:
+        if table not in WAREHOUSE_COLUMNS or limit < 1:
+            raise ValueError("invalid warehouse table or page size")
+        columns = ", ".join(WAREHOUSE_COLUMNS[table])
+        return self._select(f"select {columns} from {table} where id > ? order by id limit ?",
+                            (after_id, limit))
+
+    def warehouse_highwater(self, table: str) -> int:
+        if table not in WAREHOUSE_COLUMNS:
+            raise ValueError("invalid warehouse table")
+        return int(self._select(f"select coalesce(max(id), 0) as id from {table}")[0]["id"])
+
     def recent_spans(self, minutes: float = 5, agent_id: Optional[str] = None) -> list[dict]:
         since = time.time() - minutes * 60
         if agent_id:
@@ -871,6 +894,19 @@ class SupabaseStore:
 
     def spans_after(self, last_id: int, limit: int = 2000) -> list[dict]:
         return self._read(lambda: self._db.table("spans").select("*").gt("id", last_id).order("id"), limit)
+
+    def warehouse_page(self, table: str, after_id: int, limit: int = 1000) -> list[dict]:
+        if table not in WAREHOUSE_COLUMNS or limit < 1:
+            raise ValueError("invalid warehouse table or page size")
+        # Do not stop on a short page: Supabase may cap rows below the requested limit.
+        return self._read(lambda: self._db.table(table).select(",".join(WAREHOUSE_COLUMNS[table]))
+                          .gt("id", after_id).order("id"), limit)
+
+    def warehouse_highwater(self, table: str) -> int:
+        if table not in WAREHOUSE_COLUMNS:
+            raise ValueError("invalid warehouse table")
+        rows = self._read(lambda: self._db.table(table).select("id").order("id", desc=True), 1)
+        return int(rows[0]["id"]) if rows else 0
 
     def recent_spans(self, minutes: float = 5, agent_id: Optional[str] = None) -> list[dict]:
         since = time.time() - minutes * 60
