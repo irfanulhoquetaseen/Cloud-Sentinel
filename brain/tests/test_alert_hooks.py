@@ -6,17 +6,42 @@ from brain.breaker import Effect
 from brain.detectors import Finding, Level
 
 
-def test_alert_payload_and_disabled_mode(monkeypatch):
+def test_alert_payload(monkeypatch):
     sent = []
     monkeypatch.setattr(alert_hooks, "emit", sent.append)
     alert_hooks.notify("incident.opened", "beta", "warn", "retry", config=SimpleNamespace(alerts_enabled=False))
-    assert sent == []
-    alert_hooks.notify("incident.opened", "beta", "warn", "retry", config=SimpleNamespace(alerts_enabled=True))
     assert len(sent) == 1
     assert sent[0]["event"] == "incident.opened"
     assert sent[0]["dashboard_url"] == ""
     assert sent[0]["dollars_saved"] == 0.0
     assert sent[0]["ts"]
+
+
+def test_engine_respects_runtime_alert_enable_and_disable(sim, monkeypatch):
+    import httpx
+    from fastapi.testclient import TestClient
+    from brain.api import create_app
+    from integrations.alerts import emitter
+
+    assert emitter.flush(5)
+    cfg = replace(sim.engine.cfg, alerts_enabled=False, webhook_url="https://example.invalid/hook",
+                  webhook_secret="synthetic-secret", alert_min_severity="warn")
+    sim.engine.cfg = cfg
+    monkeypatch.setattr(emitter, "settings", cfg)
+    monkeypatch.setattr(emitter, "_overrides", {})
+    delivered = []
+    monkeypatch.setattr(emitter.httpx, "post", lambda url, **kwargs: delivered.append(kwargs) or httpx.Response(200))
+    client = TestClient(create_app(sim.store, sim.policy, cfg, "fake", "fallback", alert_emitter=emitter))
+    finding = Finding()
+    finding.add(Level.SUSPICIOUS, "loop", "synthetic runtime alert")
+    sim.engine._alert("beta", finding, critical=False)
+    assert emitter.flush(5) and not delivered
+    assert client.put("/v1/alerts/config", json={"enabled": True}).status_code == 200
+    sim.engine._alert("beta", finding, critical=False)
+    assert emitter.flush(5) and len(delivered) == 1
+    assert client.put("/v1/alerts/config", json={"enabled": False}).status_code == 200
+    sim.engine._alert("beta", finding, critical=False)
+    assert emitter.flush(5) and len(delivered) == 1
 
 
 def test_emitter_exception_does_not_escape(monkeypatch):
