@@ -68,6 +68,36 @@ def test_empty_and_invalid_inputs(tmp_path):
     assert set(WAREHOUSE_COLUMNS) == {"spans", "verdicts", "actions", "alerts", "tool_calls"}
 
 
+def test_incremental_partitions_and_full_rebuild(tmp_path, monkeypatch):
+    import os
+
+    store = LocalStore(":memory:")
+    seed(store)
+    original = export(tmp_path, store)
+    unchanged = "date=2026-12-01"
+    changed = "date=2026-12-02"
+    linked = []
+    link = os.link
+
+    def track(src, dest):
+        linked.append((src, dest))
+        link(src, dest)
+
+    monkeypatch.setattr(os, "link", track)
+    store._exec("update spans set cost_usd=7 where id=2", ())
+    store._exec("delete from actions where action='PAUSE'", ())
+    current = export(tmp_path, store)
+    assert any(src.parent.name == unchanged and src.parent.parent.name == "spans" for src, _ in linked)
+    assert not any(src.parent.name == changed and src.parent.parent.name == "spans" for src, _ in linked)
+    out = report(tmp_path, 7, NOW)
+    assert sum(r["spend_usd"] for r in out["daily_spend"]) == 8.25
+    assert out["weekly_savings"] == []
+    assert current["partitions"]["spans"][unchanged[5:]] == original["partitions"]["spans"][unchanged[5:]]
+    linked.clear()
+    export(tmp_path, store, full=True)
+    assert not linked and report(tmp_path, 7, NOW) == out
+
+
 def test_remote_pagination_above_api_page_limit(tmp_path, monkeypatch):
     store, fake = make_supabase(monkeypatch)
     fake.tables["spans"] = [dict(id=i, agent_id="a", created_at="2026-12-02T01:00:00Z", cost_usd=1)

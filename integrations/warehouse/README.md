@@ -2,7 +2,15 @@
 
 Opt in with `python -m integrations.warehouse report --days 7`; this exports the configured `get_store()` to `data/warehouse`, then writes `reports/report.md` and one CSV per metric. `python -m integrations.warehouse export` only exports. Use `--root PATH` to select a different output directory. Install dependencies with `python -m pip install -r requirements.txt`.
 
-Each run writes a new snapshot under `runs/<id>/<table>/date=YYYY-MM-DD/`. The latest manifest is replaced only after successful export; reports read that snapshot only. Old runs are retained and can be removed manually. Pages are bounded by each table's initial maximum ID, but are not a transactionally consistent cross-table snapshot; updates and deletes during export can affect results. Partitioning and reporting use UTC. The default lookback is a rolling 7 days.
+Each run publishes a complete snapshot under `runs/<id>/<table>/date=YYYY-MM-DD/`.
+The exporter scans source rows in ID order and hashes each UTC day's projected contents.
+It writes Parquet for new or changed days and reuses identical partitions by hard link
+(file copy on filesystems without hard links). A source scan is needed to capture edits,
+deletions, and late arrivals. Use `python -m integrations.warehouse export --full`
+to regenerate all files. Older manifests are rebuilt automatically. The latest manifest
+is replaced after all tables succeed. Old snapshots can be removed independently.
+Each table is bounded by its initial maximum ID. Concurrent changes can affect the
+export, and the tables do not share one transaction. Reports default to a rolling seven days.
 
 Exported columns are an analytics projection: IDs, agent, timestamps, numeric costs, pattern, action, alert rule and tool decision. Prompt previews, tool arguments, secrets and free-text reasons are excluded. The ROI dataset contains the same positive savings estimates and action types as `eval.roi.saved_by_action`. Mean pause time is an approximation based on the most recent alert for the agent in the previous hour; unmatched actions are excluded. Tool risk counts held/denied/rewritten or human/MCP/timeout decisions. These are indicators, not causal attribution.
 
