@@ -47,6 +47,9 @@ def archive_report(report: dict, *, store=None, directory: Path = Path("data/pos
         return result
     prefix = f"incidents/{incident_id}/{revision}"
     try:
+        # A signed URL does not protect objects in a public bucket.
+        if store._db.storage.get_bucket("postmortems").public is not False:
+            raise ValueError("Postmortem bucket must be private")
         bucket = store._db.storage.from_("postmortems")
         bucket.upload(f"{prefix}/report.json", payload, {"content-type": "application/json", "upsert": "false"})
         bucket.upload(f"{prefix}/report.md", markdown, {"content-type": "text/markdown; charset=utf-8", "upsert": "false"})

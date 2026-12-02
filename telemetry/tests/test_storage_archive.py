@@ -32,9 +32,10 @@ class Bucket:
         return {"signedURL": "https://storage.example/signed"}
 
 
-def remote(bucket):
+def remote(bucket, public=False):
     store = SupabaseStore.__new__(SupabaseStore)
-    store._db = SimpleNamespace(storage=SimpleNamespace(from_=lambda name: bucket if name == "postmortems" else None))
+    store._db = SimpleNamespace(storage=SimpleNamespace(from_=lambda name: bucket if name == "postmortems" else None,
+                                                          get_bucket=lambda name: SimpleNamespace(public=public)))
     return store
 
 
@@ -65,6 +66,13 @@ def test_remote_failure_keeps_local_and_redacts_error(tmp_path, failure):
     assert result["backend"] == "local" and result["archive_url"] is None
     assert "secret" not in result["error"] and "URL" not in result["error"]
     assert (Path(result["directory"]) / "report.json").exists()
+
+
+def test_public_bucket_is_never_uploaded(tmp_path):
+    bucket = Bucket()
+    result = archive_report(example(), store=remote(bucket, public=True), directory=tmp_path)
+    assert result["backend"] == "local" and result["error"]
+    assert bucket.files == {}
 
 
 @pytest.mark.parametrize("incident", [0, -1, "../42", True])
