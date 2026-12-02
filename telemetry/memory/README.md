@@ -22,8 +22,21 @@ mitigated. Imports are limited to 5 MiB and 10,000 rows. Results contain
 `imported`, `skipped`, and line-numbered `errors`; normalized identical rows use
 a stable content hash so repeated imports do not duplicate documents. Failures
 can be retried without reimporting already indexed records.
+An unavailable embedding provider stops the import at the first affected record.
+Oversized CSV fields are reported at the record's starting physical line and later
+records are processed.
 
 ### Background event indexing
+
+Apply `20261202175951_memory_dead_letters.sql` before starting the updated
+Supabase worker. SQLite creates the dead-letter table on worker startup.
+After eight failed attempts (including expired leases), the worker retains the
+event ID, payload, attempts and failure time in `memory_event_dead_letters`
+and releases the next event for the same document. Inspect the table privately.
+After fixing the cause, requeue a chosen payload in a transaction and remove
+its dead letter in that same transaction. Check newer events for the same
+document before replaying an older fix. An unresolved dead letter makes
+`flush()` return false for the affected queue or scope.
 
 `telemetry.memory.on_event(event)` queues completed events when memory is
 enabled. Pass a full `MemoryDoc` snapshot for a PAUSE/KILL verdict or a

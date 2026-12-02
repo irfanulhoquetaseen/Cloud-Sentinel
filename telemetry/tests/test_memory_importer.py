@@ -33,6 +33,35 @@ def test_csv_bom_duplicates_and_existing_docs(store):
     assert row["kind"] == "import" and "অর্ডার" in row["text"]
 
 
+def test_oversized_multiline_csv_error_starts_on_actual_line(store):
+    import csv
+
+    huge = '"before ""quoted""\n' + "x" * (csv.field_size_limit() + 1) + '\ncontinued"'
+    bad = ROW.replace("timeout", huge)
+    data = HEADER + "\n" + ROW + bad + ROW.replace("beta", "next")
+    result = import_file(data.encode(), format="csv")
+    assert result == {"imported": 2, "skipped": 0,
+                      "errors": [{"line": 4, "message": "CSV field exceeds the size limit"}]}
+
+
+def test_provider_outage_stops_import_and_keeps_progress(store, monkeypatch):
+    original = store.index_doc
+    attempted = []
+
+    def index(doc):
+        attempted.append(doc.agent_id)
+        if doc.agent_id == "next":
+            raise memory.MemoryUnavailable("synthetic provider details")
+        original(doc)
+
+    monkeypatch.setattr(store, "index_doc", index)
+    data = HEADER + ROW + ROW.replace("beta", "next") + ROW.replace("beta", "last")
+    result = import_file(data.encode(), format="csv")
+    assert attempted == ["beta", "next"]
+    assert result["imported"] == 1 and result["errors"][0]["line"] == 3
+    assert "provider details" not in str(result)
+
+
 def test_jsonl_errors_are_per_line_and_good_rows_import(store, tmp_path):
     good = dict(agent_id="beta", pattern="token_spike", symptoms="Synthetic spike",
                 root_cause="loop", fix="limit", outcome="healed", created_at="2026-11-01T10:00:00Z")

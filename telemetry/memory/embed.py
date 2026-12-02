@@ -69,6 +69,8 @@ class Embedder:
                 response.raise_for_status()
                 values = response.json()["embedding"]
             elif self.provider == "gemini":
+                if not settings.gemini_api_key.strip():
+                    raise MemoryUnavailable("Set GEMINI_API_KEY to use Gemini embeddings")
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:embedContent"
                 response = httpx.post(url, headers={"x-goog-api-key": settings.gemini_api_key},
                                       json={"content": {"parts": [{"text": text}]},

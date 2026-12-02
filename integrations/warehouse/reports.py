@@ -59,7 +59,9 @@ def report(root: Path, days: int = 7, now: datetime | None = None) -> dict:
             with (out / (name + ".csv")).open("w", encoding="utf-8", newline="") as file:
                 writer = csv.writer(file)
                 writer.writerow(headers)
-                writer.writerows(rows)
+                for row in rows:
+                    writer.writerow("'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@"))
+                                    else v for v in row)
             markdown.extend([f"## {name.replace('_', ' ').title()}", "", "| " + " | ".join(headers) + " |", "| " + " | ".join(['---'] * len(headers)) + " |"])
             markdown.extend("| " + " | ".join(str(v).replace('|', '\\|').replace('\n', ' ') if v is not None else '' for v in row) + " |" for row in rows)
             markdown.append("")

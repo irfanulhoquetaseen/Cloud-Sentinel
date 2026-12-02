@@ -11,6 +11,22 @@ from telemetry.tests.test_supabase_store_reads import make_supabase
 NOW = datetime(2026, 12, 2, 12, tzinfo=timezone.utc)
 
 
+def test_report_csv_escapes_formula_text_only(tmp_path):
+    import csv
+
+    store = LocalStore(":memory:")
+    dangerous = ["=1+1", "+SUM(2)", "-2+1", "@SUM(1)", "\t=2"]
+    for agent in dangerous:
+        store._insert("spans", dict(agent_id=agent, created_at=NOW.isoformat(), cost_usd=-2))
+    export(tmp_path, store)
+    result = report(tmp_path, 7, NOW)
+    with (tmp_path / "reports" / "daily_spend.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert {r["agent_id"] for r in rows} == {"'" + v for v in dangerous}
+    assert all(float(r["spend_usd"]) == -2 for r in rows)
+    assert {r["agent_id"] for r in result["daily_spend"]} == set(dangerous)
+
+
 def seed(store):
     for table, row in [
         ("spans", dict(agent_id="a", created_at="2026-12-02T05:00:00+06:00", cost_usd=1.25)),

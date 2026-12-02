@@ -19,11 +19,11 @@ machine and hosted Supabase need their own measurements. This corpus repeats
 one incident family and one query; retrieval accuracy requires the FJ-2
 leave-one-out evaluation on labelled incidents.
 
-SQLite uses an IN subquery for keyword membership in one consistent database
-snapshot. This avoids the previous FTS join becoming expensive as the corpus grows. It releases the
-store lock before matrix scoring and creates result objects only for the selected
-top-k documents. The regression suite verifies lock availability from another
-thread during matrix construction.
+The current SQLite search materializes FTS5 matches and their BM25 ranks in a
+CTE, then left-joins them to eligible memory documents within a single statement.
+It releases the store lock before matrix scoring. The regression suite verifies
+lock availability from another thread during matrix construction. The timings
+above describe the version measured on November 30.
 
 ```powershell
 python -m pytest -q telemetry/tests/test_memory_search.py telemetry/tests/test_memory_embed.py

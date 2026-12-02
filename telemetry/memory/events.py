@@ -13,6 +13,7 @@ from . import MemoryDoc
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _worker = None
+MAX_ATTEMPTS = 8  # Keep in sync with fj3_claim_memory_event and fj3_finish_memory_event.
 
 
 class _MissingVerdict(Exception):
@@ -34,6 +35,9 @@ class Worker:
                 lease_token TEXT)""")
             db.execute("CREATE INDEX IF NOT EXISTS memory_event_outbox_doc_id ON memory_event_outbox(doc_id, id)")
             db.execute("CREATE INDEX IF NOT EXISTS memory_event_outbox_ready ON memory_event_outbox(next_attempt, lease_until, id)")
+            db.execute("""CREATE TABLE IF NOT EXISTS memory_event_dead_letters (
+                id INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, payload TEXT NOT NULL,
+                attempts INTEGER NOT NULL, failed_at REAL NOT NULL)""")
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = threading.Thread(target=self._run, name="memory-indexer", daemon=True)
@@ -59,28 +63,46 @@ class Worker:
                               (now, now)).fetchone():
                 return None
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("""SELECT e.id, e.payload, e.attempts FROM memory_event_outbox e
+            row = db.execute("""SELECT e.id, e.payload, e.attempts, e.lease_token FROM memory_event_outbox e
                 WHERE e.next_attempt <= ? AND e.lease_until <= ?
                 AND NOT EXISTS (SELECT 1 FROM memory_event_outbox active
                     WHERE active.doc_id=e.doc_id AND active.id != e.id AND active.lease_until > ?)
                 AND NOT EXISTS (SELECT 1 FROM memory_event_outbox earlier
                     WHERE earlier.doc_id=e.doc_id AND earlier.id < e.id
-                    AND NOT (json_extract(e.payload, '$.event')='verdict'
-                             AND json_extract(earlier.payload, '$.event')='heal.applied'))
+                    AND NOT CASE WHEN json_valid(e.payload) AND json_valid(earlier.payload)
+                        THEN coalesce(json_extract(e.payload, '$.event')='verdict'
+                            AND json_extract(earlier.payload, '$.event')='heal.applied', 0)
+                        ELSE 0 END)
                 ORDER BY e.id LIMIT 1""", (now, now, now)).fetchone()
-            if row:
-                db.execute("UPDATE memory_event_outbox SET lease_until=?, lease_token=? WHERE id=?",
-                           (now + 300, token, row[0]))
-        return (*row, token) if row else None
+            if not row:
+                return None
+            item_id, payload, attempts, previous_token = row
+            attempts += int(previous_token is not None)  # An expired claim used one attempt.
+            if attempts >= MAX_ATTEMPTS:
+                self._dead_letter(db, item_id, attempts, now)
+                return None
+            db.execute("UPDATE memory_event_outbox SET lease_until=?, lease_token=?, attempts=? WHERE id=?",
+                       (now + 300, token, attempts, item_id))
+        return item_id, payload, attempts, token
+
+    @staticmethod
+    def _dead_letter(db, item_id: int, attempts: int, now: float) -> None:
+        # Caller holds the SQLite write transaction and has checked the lease.
+        db.execute("""INSERT INTO memory_event_dead_letters (id, doc_id, payload, attempts, failed_at)
+                      SELECT id, doc_id, payload, ?, ? FROM memory_event_outbox WHERE id=?""",
+                   (attempts, now, item_id))
+        db.execute("DELETE FROM memory_event_outbox WHERE id=?", (item_id,))
 
     def _finish(self, item_id: int, token: str, attempts: int, error: bool) -> None:
         with self._connect() as db:
             if error:
                 delay = min(30.0, 0.25 * (2 ** min(attempts, 7)))
-                db.execute("""UPDATE memory_event_outbox SET attempts=attempts+1,
+                updated = db.execute("""UPDATE memory_event_outbox SET attempts=attempts+1,
                     next_attempt=?, lease_until=0, lease_token=NULL
                     WHERE id=? AND lease_token=? AND lease_until>?""",
                            (time.time() + delay, item_id, token, time.time()))
+                if updated.rowcount and attempts + 1 >= MAX_ATTEMPTS:
+                    self._dead_letter(db, item_id, attempts + 1, time.time())
             else:
                 db.execute("DELETE FROM memory_event_outbox WHERE id=? AND lease_token=? AND lease_until>?",
                            (item_id, token, time.time()))
@@ -97,7 +119,7 @@ class Worker:
                 try:
                     acknowledged = self._process(item_id, token, json.loads(payload))
                 except Exception:
-                    log.warning("Memory event %s indexing failed; retry attempt %s", item_id, attempts + 1)
+                    log.warning("Memory event %s failed on attempt %s", item_id, attempts + 1)
                     self._finish(item_id, token, attempts, True)
                 else:
                     if not acknowledged:
@@ -139,13 +161,15 @@ class Worker:
     def flush(self, timeout: float) -> bool:
         """Wait for all events already submitted, including deferred retries."""
         with self._connect() as db:
-            high = db.execute("SELECT coalesce(max(id), 0) FROM memory_event_outbox").fetchone()[0]
+            high = db.execute("""SELECT max(coalesce((SELECT max(id) FROM memory_event_outbox),0),
+                                            coalesce((SELECT max(id) FROM memory_event_dead_letters),0))""").fetchone()[0]
         deadline = time.monotonic() + timeout
         while True:
             with self._connect() as db:
                 pending = db.execute("SELECT 1 FROM memory_event_outbox WHERE id <= ? LIMIT 1", (high,)).fetchone()
-            if not pending:
-                return True
+                if not pending:
+                    return not db.execute("SELECT 1 FROM memory_event_dead_letters WHERE id<=? LIMIT 1",
+                                          (high,)).fetchone()
             if time.monotonic() >= deadline:
                 return False
             time.sleep(0.02)
@@ -221,21 +245,22 @@ class SupabaseWorker(Worker):
         if self.doc_ids is not None and not self.doc_ids:
             return True
 
-        def query():
-            result = self.client.table("memory_event_outbox").select("id")
+        def query(table="memory_event_outbox"):
+            result = self.client.table(table).select("id")
             if self.doc_ids is not None:
                 result = result.in_("doc_id", sorted(self.doc_ids))
             return result
 
         rows = query().order("id", desc=True).limit(1).execute().data
+        failed = query("memory_event_dead_letters").order("id", desc=True).limit(1).execute().data
         if not rows:
-            return True
-        high = rows[0]["id"]
+            return not failed
+        high = max(rows[0]["id"], failed[0]["id"] if failed else 0)
         deadline = time.monotonic() + timeout
         while True:
             pending = query().lte("id", high).limit(1).execute().data
             if not pending:
-                return True
+                return not query("memory_event_dead_letters").lte("id", high).limit(1).execute().data
             if time.monotonic() >= deadline:
                 return False
             time.sleep(0.05)
