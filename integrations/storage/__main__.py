@@ -12,7 +12,7 @@ from shared.store import get_store
 def main() -> int:
     parser = argparse.ArgumentParser(description="Archive a CloudSentinel incident postmortem")
     parser.add_argument("command", choices=["archive"])
-    parser.add_argument("--incident-id", required=True, type=int)
+    parser.add_argument("--incident-id", "--incident", required=True, type=int)
     parser.add_argument("--directory", type=Path, default=Path("data/postmortems"))
     parser.add_argument("--expires-in", type=int, default=3600)
     args = parser.parse_args()

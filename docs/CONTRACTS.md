@@ -267,7 +267,7 @@ Interactive docs at `/docs`. Errors: `{"detail": "..."}` with 400/404/409.
 | `GET /v1/tool-calls?status=pending` | → `{"items": [ToolCallRow]}` | dashboard, mcp |
 | `POST /v1/tool-calls/{call_id}/decision` | `{"decision": "allow"|"deny"|"rewrite","final_args":{}|null,"decided_by","reason"}` → `ToolCallRow` | dashboard, mcp |
 | `GET /v1/tool-risk?agent_id=` *(added 8 Nov, A14)* | → `ToolRiskReport` (below) — what a human has approved, per (agent, tool, args) | dashboard, mcp |
-| `GET /v1/incidents/{id}/postmortem` *(added 8 Nov, B2)* | → `PostmortemReport` (below) — the structured postmortem of one incident | dashboard, mcp |
+| `GET /v1/incidents/{id}/postmortem` | → `PostmortemReport` (below) plus nullable `archive_url`. With token authentication, the URL opens the latest published private Markdown archive for one hour. | dashboard, mcp |
 | `GET /v1/incidents/{id}/postmortem.md` *(added 8 Nov, B2)* | → the same postmortem as markdown (`text/markdown`) | dashboard, mcp |
 | `GET /v1/heal-proposals?status=&agent_id=&limit=50` *(added 8 Nov)* | → `{"items": [HealProposalRow]}` | dashboard, mcp |
 | `POST /v1/heal-proposals/{id}/decision` *(added 8 Nov)* | `{"decision": "apply"|"reject","reason","requested_by"}` → `HealProposalRow` | dashboard, mcp |

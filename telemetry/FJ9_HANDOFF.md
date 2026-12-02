@@ -57,7 +57,9 @@ and `integrations/storage/README.md`. Describe memory as opt-in and offline by
 default; describe warehouse and postmortem archiving as explicit CLI actions.
 Document that archive URLs are temporary bearer links and that a private bucket
 and server-side permissions are required. Do not publish secrets or tunnel URLs.
-The API does not yet expose `archive_url`; that integration belongs to Tamjid.
+The authenticated JSON postmortem endpoint can return a temporary `archive_url`
+for the latest published archive. Local and anonymous demo reports return null.
+See [the archive instructions](../integrations/storage/README.md).
 
 Suggested commands:
 

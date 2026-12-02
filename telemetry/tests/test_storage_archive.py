@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from integrations.storage import archive_report
+from integrations.storage.archive import latest_archive_url
 from integrations.storage import __main__ as cli
 from shared.contracts import postmortem_report, postmortem_root_cause
 from shared.store import LocalStore, SupabaseStore
@@ -21,15 +22,18 @@ class Bucket:
         self.fail = fail
 
     def upload(self, path, content, options):
-        if self.fail == "upload":
+        if self.fail == "upload" or (self.fail == "publish" and path.endswith("/latest.txt")):
             raise RuntimeError("private secret and URL")
         self.files[path] = (content, options)
 
+    def download(self, path):
+        return self.files[path][0]
+
     def create_signed_url(self, path, expires):
-        assert path in self.files and expires == 60
+        assert path in self.files and expires in (60, 3600)
         if self.fail == "sign":
             raise RuntimeError("private secret and URL")
-        return {"signedURL": "https://storage.example/signed"}
+        return {"signedURL": f"https://storage.example/{path}"}
 
 
 def remote(bucket, public=False):
@@ -53,11 +57,28 @@ def test_local_archive_and_repeat(tmp_path):
 def test_remote_upload_and_signed_url(tmp_path):
     bucket = Bucket()
     result = archive_report(example(), store=remote(bucket), directory=tmp_path, expires_in=60)
-    assert result["backend"] == "supabase" and result["archive_url"] == "https://storage.example/signed"
     prefix = result["object_prefix"]
-    assert set(bucket.files) == {f"{prefix}/report.json", f"{prefix}/report.md"}
+    assert result["backend"] == "supabase" and result["archive_url"].endswith(f"/{prefix}/report.md")
+    assert set(bucket.files) == {f"{prefix}/report.json", f"{prefix}/report.md", "incidents/42/latest.txt"}
     assert json.loads(bucket.files[f"{prefix}/report.json"][0]) == example()
     assert bucket.files[f"{prefix}/report.md"][1]["content-type"].startswith("text/markdown")
+
+
+def test_api_link_tracks_only_completed_revisions(tmp_path):
+    bucket = Bucket()
+    store = remote(bucket)
+    assert latest_archive_url(store, 42) is None
+    first = archive_report(example(), store=store, directory=tmp_path)
+    bucket.fail = "publish"
+    assert archive_report(example(), store=store, directory=tmp_path)["error"]
+    assert latest_archive_url(store, 42) == first["archive_url"]
+    bucket.fail = None
+    second = archive_report(example(), store=store, directory=tmp_path)
+    assert latest_archive_url(store, 42) == second["archive_url"] != first["archive_url"]
+    assert latest_archive_url(remote(bucket, public=True), 42) is None
+    assert latest_archive_url(store, 41) is None
+    bucket.files["incidents/42/latest.txt"] = (b"../41", {})
+    assert latest_archive_url(store, 42) is None
 
 
 @pytest.mark.parametrize("failure", ["upload", "sign"])

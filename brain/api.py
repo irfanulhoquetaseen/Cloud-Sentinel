@@ -10,7 +10,7 @@ import logging
 import time
 from typing import Any, Optional
 
-from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -29,6 +29,7 @@ from brain.alert_settings import AlertSettings, AlertsUnavailable, BadAlertConfi
 from brain.policy import Policy
 from brain.policy_reload import PolicyManager
 from brain.policy_schema import validate_yaml as policy_schema_validate
+from integrations.storage.archive import latest_archive_url
 from shared.config import Settings
 from shared.contracts import (MEMORY_QUERY_MAX_CHARS, MEMORY_RECENT_DEFAULT, MEMORY_RECENT_MAX,
                               SIMILAR_K_DEFAULT, clamp_k,
@@ -255,7 +256,7 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
 
     # ── the incident postmortem (CONTRACTS §6, B2) ──
     @app.get("/v1/incidents/{incident_id}/postmortem", dependencies=[Depends(auth)])
-    def postmortem(incident_id: int) -> dict:
+    def postmortem(incident_id: int, response: Response) -> dict:
         """
         The postmortem of one incident (B2).
 
@@ -267,7 +268,11 @@ def create_app(store, policy: Policy, cfg: Settings, mode: str, judge: str,
         report = brain_postmortem.build_postmortem(store, incident_id)
         if report is None:
             raise HTTPException(404, f"incident {incident_id} not found")
-        return report
+        # Demo installations may allow anonymous reads. Private archive links
+        # are only issued when this route actually authenticated the caller.
+        url = latest_archive_url(store, incident_id) if cfg.api_token else None
+        response.headers["Cache-Control"] = "private, no-store"
+        return {**report, "archive_url": url}
 
     @app.get("/v1/incidents/{incident_id}/postmortem.md", dependencies=[Depends(auth)])
     def postmortem_markdown(incident_id: int) -> PlainTextResponse:

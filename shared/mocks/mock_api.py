@@ -323,7 +323,7 @@ def postmortem(incident_id: int) -> dict:
     alert = next((a for a in ALERTS if int(a.get("id") or 0) == int(incident_id)), None)
     if alert is None:
         _bad(404, f"incident {incident_id} not found")
-    return _postmortem_for(alert)
+    return {**_postmortem_for(alert), "archive_url": None}
 
 
 def _postmortem_for(alert: dict) -> dict:
