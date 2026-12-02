@@ -90,6 +90,16 @@ the requested result limit. RRF remains a relative ranking, not an absolute
 relevance score. An omitted public search
 limit uses `settings.memory_k` (default 3). An explicit zero returns no results.
 
+On Supabase, migration `20261202162958_memory_candidate_search.sql` makes the
+384- and 768-dimensional cosine candidate queries eligible for the partial
+HNSW indexes. The search checks all eligible distances against the bound
+before ranking, including ties. If the index supplies fewer than 50 eligible
+neighbours, the exact search has no distance bound. Other dimensions take the
+exact path directly. PostgreSQL may prefer a sequential scan for small tables.
+The keyword query can use the GIN index. This change has no measured hosted
+latency claim. On staging, run `telemetry/tests/staging_memory_index.sql` and
+`telemetry/tests/staging_memory_parity.sql` for rollback-only ranking checks.
+
 On the bundled 70-incident family-labelled evaluation with `hash-ngram-v2`,
 `python -m telemetry.memory.eval_retrieval --provider hash` yielded hybrid
 hit@1 0.5000, hit@3 0.7714 and MRR 0.6357 with the 0.15 floor. Setting
