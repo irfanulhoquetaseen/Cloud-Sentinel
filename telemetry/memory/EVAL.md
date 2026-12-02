@@ -52,3 +52,29 @@ These results measure the local SQLite implementation and this dataset. The
 hybrid variants did not improve over keyword-only on these metrics. Supabase
 staging SQL and HTTP verification used isolated synthetic fixtures in PRs #24 and
 #25; it did not repeat this 70-incident accuracy evaluation on Supabase.
+
+## Current default thresholds, December 2, 2026
+
+The table above is reproduced with `CS_MEMORY_MIN_VECTOR_SCORE=0`. With the
+current default similarity floor of 0.15 and fused score floor of 0.15, the
+following was measured locally on Windows/Python 3.12 with the same dataset,
+`hash-ngram-v2` and SQLite. Run from a clean environment with the default
+settings:
+
+```powershell
+python -m telemetry.memory.eval_retrieval --provider hash
+```
+
+| Method | hit@1 | hit@3 | MRR |
+|---|---:|---:|---:|
+| vector | 0.5000 | 0.6857 | 0.6132 |
+| keyword | 0.5286 | 0.7857 | 0.6521 |
+| hybrid | 0.5000 | 0.7714 | 0.6357 |
+| hybrid+context | 0.4857 | 0.7429 | 0.6244 |
+
+The leave-one-out evaluation searches up to 100 candidate chunks and deduplicates
+by source incident; the application default is k=3. Context headers contain the
+family label in this evaluation, so contextual results are not a blind test of
+unknown incident categories. Neither these numbers nor a similarity score
+establishes that a past fix is safe or applicable. They are not hosted Supabase
+accuracy measurements.
