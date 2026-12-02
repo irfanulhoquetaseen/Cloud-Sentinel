@@ -1,6 +1,6 @@
 import { livePoll } from '../utils/live';
-import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Cpu,
@@ -27,6 +27,8 @@ import {
 import { api, ApiError } from '../api/client';
 import type { ToolCallRow } from '../api/types';
 import { Panel } from '../components/Panel';
+import { SeenBefore, SimilarIncidents } from '../components/SimilarIncidents';
+import { historicalFix, type HistoricalFix } from '../utils/historicalFix';
 import { PageHeader, ago } from '../components/ui';
 import { StateBadge } from '../components/StateBadge';
 import { JsonEditor } from '../components/JsonEditor';
@@ -40,6 +42,8 @@ import { useToast } from '../components/Toast';
 export const AgentDetailView: React.FC = () => {
   const { id = 'beta' } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
   const toast = useToast();
 
   // Command Bar state
@@ -48,6 +52,10 @@ export const AgentDetailView: React.FC = () => {
   const [killConfirmOpen, setKillConfirmOpen] = useState(false);
 
   // Memory Editor state
+  const editor = useRef<HTMLDivElement>(null);
+  const memoryBaseline = useRef({ version: null as number | null, text: '{}' });
+  const memoryDirty = useRef(false);
+  const appliedTransfer = useRef<string>();
   const [memoryText, setMemoryText] = useState<string>('{}');
   const [parsedMemory, setParsedMemory] = useState<Record<string, unknown> | null>({});
   const [isMemoryValid, setIsMemoryValid] = useState(true);
@@ -97,15 +105,33 @@ export const AgentDetailView: React.FC = () => {
     refetchInterval: livePoll,
   });
 
-  // Initialize Memory Editor once agent memory is loaded
+  // Keep the version tied to the loaded editor contents, including during a refetch.
+  const memory = agentData?.memory;
   useEffect(() => {
-    if (agentData?.memory?.content) {
-      const formatted = JSON.stringify(agentData.memory.content, null, 2);
-      setMemoryText(formatted);
-      setParsedMemory(agentData.memory.content);
-      setIsMemoryValid(true);
-    }
-  }, [agentData?.memory?.version]);
+    if (!memory || memoryDirty.current || memoryBaseline.current.version === memory.version) return;
+    const formatted = JSON.stringify(memory.content, null, 2);
+    memoryBaseline.current = { text: formatted, version: memory.version };
+    setMemoryText(formatted);
+    setParsedMemory(memory.content);
+    setIsMemoryValid(true);
+  }, [memory]);
+
+  useEffect(() => {
+    const pending = (location.state as { historicalFix?: HistoricalFix } | null)?.historicalFix;
+    if (!pending || !agentData || appliedTransfer.current === location.key) return;
+    appliedTransfer.current = location.key;
+    const content = agentData.memory?.content ?? {};
+    const version = agentData.memory?.version ?? null;
+    memoryBaseline.current = { version, text: JSON.stringify(content, null, 2) };
+    const draft = { ...content, [pending.key]: pending.value };
+    memoryDirty.current = true;
+    setMemoryText(JSON.stringify(draft, null, 2));
+    setParsedMemory(draft);
+    setIsMemoryValid(true);
+    setMemoryReason(`Review prior incident ${pending.docId}`);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+    requestAnimationFrame(() => editor.current?.querySelector('textarea')?.focus());
+  }, [location, agentData, navigate]);
 
   // Initialize Budget Input once agent data is loaded
   useEffect(() => {
@@ -193,9 +219,26 @@ export const AgentDetailView: React.FC = () => {
     valid: boolean,
     parsed: Record<string, unknown> | null
   ) => {
+    memoryDirty.current = val !== memoryBaseline.current.text;
     setMemoryText(val);
     setIsMemoryValid(valid);
     setParsedMemory(parsed);
+  };
+
+  const handleUseHistoricalFix = (fix: HistoricalFix) => {
+    if (isSavingMemory) return;
+    const field = editor.current?.querySelector('textarea');
+    if (!parsedMemory || !isMemoryValid) {
+      field?.focus();
+      toast.error('Fix the editor JSON first', 'Your current draft is still in the editor.');
+      return;
+    }
+    const draft = { ...parsedMemory, [fix.key]: fix.value };
+    memoryDirty.current = true;
+    setMemoryText(JSON.stringify(draft, null, 2));
+    setParsedMemory(draft);
+    setMemoryReason(`Review prior incident ${fix.docId}`);
+    field?.focus();
   };
 
   const handleApplySuggestion = () => {
@@ -224,6 +267,7 @@ export const AgentDetailView: React.FC = () => {
     }
 
     const formatted = JSON.stringify(updatedContent, null, 2);
+    memoryDirty.current = formatted !== memoryBaseline.current.text;
     setMemoryText(formatted);
     setParsedMemory(updatedContent);
     setIsMemoryValid(true);
@@ -244,7 +288,7 @@ export const AgentDetailView: React.FC = () => {
     setIsSavingMemory(true);
     setConflictError(null);
 
-    const baseVersion = forceOverwrite ? null : agentData?.memory?.version ?? null;
+    const baseVersion = forceOverwrite ? null : memoryBaseline.current.version;
 
     try {
       const res = await api.putMemory(id, {
@@ -254,6 +298,12 @@ export const AgentDetailView: React.FC = () => {
         base_version: baseVersion,
       });
 
+      const saved = JSON.stringify(res.content, null, 2);
+      memoryBaseline.current = { text: saved, version: res.version };
+      memoryDirty.current = false;
+      setMemoryText(saved);
+      setParsedMemory(res.content);
+      queryClient.setQueryData(['agent', id], (current: typeof agentData) => current ? { ...current, memory: res } : current);
       toast.success('Memory Persisted', `Saved v${res.version} successfully for ${id}`);
       setMemoryReason('');
       setConflictError(null);
@@ -278,6 +328,9 @@ export const AgentDetailView: React.FC = () => {
     try {
       const fresh = await api.getMemory(id);
       const formatted = JSON.stringify(fresh.content, null, 2);
+      memoryBaseline.current = { text: formatted, version: fresh.version };
+      memoryDirty.current = false;
+      queryClient.setQueryData(['agent', id], (current: typeof agentData) => current ? { ...current, memory: fresh } : current);
       setMemoryText(formatted);
       setParsedMemory(fresh.content);
       setIsMemoryValid(true);
@@ -350,6 +403,7 @@ export const AgentDetailView: React.FC = () => {
   };
 
   const agent = agentData?.agent;
+  const archivedFix = historicalFix(latestVerdict?.similar_incidents ?? []);
 
   return (
     <div
@@ -571,21 +625,7 @@ export const AgentDetailView: React.FC = () => {
         </form>
       </div>
 
-      {/* ───────────────────────────────────────────────────────────────────────────── */}
-      {/* Main 12-Column Asymmetric Bento Grid */}
-      {/* ───────────────────────────────────────────────────────────────────────────── */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-          gap: 'var(--space-6)',
-          width: '100%',
-        }}
-      >
-        {/* ───────────────────────────────────────────────────────────────────────── */}
-        {/* LEFT COLUMN: Verdicts, Tools, Spans, Nodes (col-span-7) */}
-        {/* ───────────────────────────────────────────────────────────────────────── */}
-        <div style={{ gridColumn: 'span 7', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+      <div className="fr-agent-review">
           {/* Latest Verdict & Recommendation Panel */}
           <Panel
             title="Safety Engine Verdict"
@@ -599,6 +639,7 @@ export const AgentDetailView: React.FC = () => {
           >
             {latestVerdict && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+                <SeenBefore verdict={latestVerdict} onUseFix={handleUseHistoricalFix} />
                 {/* Top strip with Action badge, confidence, pattern, and source */}
                 <div
                   style={{
@@ -746,6 +787,7 @@ export const AgentDetailView: React.FC = () => {
                         type="button"
                         data-testid="apply-suggestion-btn"
                         onClick={handleApplySuggestion}
+                        disabled={isSavingMemory}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -779,6 +821,24 @@ export const AgentDetailView: React.FC = () => {
             )}
           </Panel>
 
+        <SimilarIncidents target={{ agentId: id }} />
+      </div>
+
+      {/* ───────────────────────────────────────────────────────────────────────────── */}
+      {/* Main 12-Column Asymmetric Bento Grid */}
+      {/* ───────────────────────────────────────────────────────────────────────────── */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+          gap: 'var(--space-6)',
+          width: '100%',
+        }}
+      >
+        {/* ───────────────────────────────────────────────────────────────────────── */}
+        {/* LEFT COLUMN: Verdicts, Tools, Spans, Nodes (col-span-7) */}
+        {/* ───────────────────────────────────────────────────────────────────────── */}
+        <div style={{ gridColumn: 'span 7', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           {/* Tool Calls & Operator Overrides */}
           <Panel
             title={`Tool Overrides & Interventions (${agentToolCalls.length})`}
@@ -1254,12 +1314,22 @@ export const AgentDetailView: React.FC = () => {
               )}
 
               {/* Json Editor Textarea with validation */}
-              <JsonEditor
-                value={memoryText}
-                onChange={handleMemoryChange}
-                minHeight="220px"
-                dataTestId="memory-json-editor"
-              />
+              <div id="working-memory" ref={editor}>
+                <JsonEditor
+                  value={memoryText}
+                  readOnly={isSavingMemory}
+                  onChange={handleMemoryChange}
+                  minHeight="220px"
+                  dataTestId="memory-json-editor"
+                />
+              </div>
+
+              {archivedFix && (
+                <div className="fr-projector-only fr-memory-comparison fr-inset">
+                  <div><p className="fr-label">Stored value</p><code>{JSON.stringify(agentData?.memory?.content[archivedFix.key]) ?? '—'}</code></div>
+                  <div><p className="fr-label">Archived fix · <code>{archivedFix.docId}</code></p><code>{JSON.stringify(archivedFix.value)}</code></div>
+                </div>
+              )}
 
               {/* Diff View against Saved Baseline */}
               <div>
@@ -1290,6 +1360,7 @@ export const AgentDetailView: React.FC = () => {
                   type="text"
                   data-testid="memory-reason-input"
                   value={memoryReason}
+                  disabled={isSavingMemory}
                   onChange={(e) => setMemoryReason(e.target.value)}
                   placeholder="e.g. Cleared stuck order retry loop from memory"
                   style={{
@@ -1320,7 +1391,7 @@ export const AgentDetailView: React.FC = () => {
                   padding: 'var(--space-3) var(--space-4)',
                   borderRadius: 'var(--radius-sm)',
                   backgroundColor: 'var(--color-accent)',
-                  color: '#fff',
+                  color: 'var(--color-action-ink)',
                   border: 'none',
                   fontSize: 'var(--type-body-sm-size)',
                   fontWeight: 600,
@@ -1579,7 +1650,7 @@ export const AgentDetailView: React.FC = () => {
                     fontSize: 'var(--type-body-sm-size)',
                     fontWeight: 600,
                     backgroundColor: 'var(--color-accent)',
-                    color: '#fff',
+                    color: 'var(--color-action-ink)',
                     border: 'none',
                     cursor: isRewriteArgsValid && !isSubmittingRewrite ? 'pointer' : 'not-allowed',
                     opacity: isRewriteArgsValid && !isSubmittingRewrite ? 1 : 0.5,

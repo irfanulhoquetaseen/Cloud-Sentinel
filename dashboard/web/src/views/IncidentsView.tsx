@@ -1,11 +1,13 @@
 import { livePoll } from '../utils/live';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Link2, Play, Pause, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
 import type { AgentState } from '../api/types';
 import { Panel } from '../components/Panel';
+import { SeenBefore, SimilarIncidents } from '../components/SimilarIncidents';
+import { FinalRoundPanel } from '../components/FinalRoundPanel';
 import { PageHeader } from '../components/ui';
 import { StateBadge } from '../components/StateBadge';
 import { GanttReplay, type GanttBar, type GanttKind } from '../components/viz';
@@ -28,6 +30,7 @@ const TICK_MS = 100;
 const TAIL_MS = 30_000; // keep replaying a little past the last event to see the aftermath
 
 export const IncidentsView: React.FC = () => {
+  const navigate = useNavigate();
   const poll = { refetchInterval: livePoll };
   const alertsQ = useQuery({ queryKey: ['alerts', 100], queryFn: () => api.getAlerts(100), ...poll });
   const actionsQ = useQuery({ queryKey: ['actions', 200], queryFn: () => api.getActions(200), ...poll });
@@ -49,7 +52,10 @@ export const IncidentsView: React.FC = () => {
 
   // first pass picks the selected agent; the memory edits of that agent are then added to its timeline
   const baseIncidents = useMemo(() => buildIncidents(actions, verdicts, alerts), [actions, verdicts, alerts]);
-  const selectedAgent = (baseIncidents.find((i) => i.id === selectedId) ?? baseIncidents[0])?.agent_id;
+  const selected = baseIncidents.find((item) => item.id === selectedId);
+  const latestAlerted = baseIncidents.find((item) => item.events.some((event) => event.alertId != null));
+  const base = selected ?? latestAlerted ?? baseIncidents[0];
+  const selectedAgent = base?.agent_id;
   const memoryQ = useQuery({
     queryKey: ['memory-history', selectedAgent],
     queryFn: () => api.getMemoryHistory(selectedAgent as string, 20),
@@ -62,7 +68,6 @@ export const IncidentsView: React.FC = () => {
     () => buildIncidents(actions, verdicts, alerts, selectedAgent ? { [selectedAgent]: memoryRows } : {}),
     [actions, verdicts, alerts, selectedAgent, memoryRows]
   );
-  const base = baseIncidents.find((i) => i.id === selectedId) ?? baseIncidents[0];
   // the same incident with the selected agent's memory edits merged in (its start may move, its identity does not)
   const incident = base ? incidents.find((i) => i.agent_id === base.agent_id && i.start <= base.end && i.end >= base.start) ?? base : undefined;
 
@@ -96,6 +101,12 @@ export const IncidentsView: React.FC = () => {
   }, [playing, end]);
 
   const snap = incident ? stateAt(clamped, incident.agent_id, metrics, verdicts, memoryRows) : null;
+  const firstAlert = base?.events.find((event) => event.kind === 'alert');
+  const recordedAlert = base?.events.find((event) => event.alertId != null)?.alertId;
+  const intervention = firstAlert && base?.events.find((event) => event.kind === 'action'
+    && (event.title === 'PAUSE' || event.title === 'KILL') && event.ts >= firstAlert.ts);
+  const verdictTime = new Date(snap?.verdict?.created_at ?? '').getTime();
+  const replayVerdict = snap && incident && verdictTime >= incident.start ? snap.verdict : null;
   const bars: GanttBar[] = (incident?.events ?? []).map((e, i, all) => {
     const next = all[i + 1]?.ts ?? e.ts + 4000;
     return {
@@ -167,7 +178,6 @@ export const IncidentsView: React.FC = () => {
                   type="button"
                   role="option"
                   aria-selected={sel}
-                  aria-label={`Incident ${inc.agent_id} at ${fmtTime(inc.start)}`}
                   data-testid={`incident-${inc.id}`}
                   onClick={() => {
                     setSelectedId(inc.id);
@@ -184,7 +194,7 @@ export const IncidentsView: React.FC = () => {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)' }}>
-                    <strong style={{ fontFamily: 'var(--font-mono)' }}>{inc.agent_id}</strong>
+                    <strong style={{ fontFamily: 'var(--font-mono)' }}><span className="fr-visually-hidden">Incident </span>{inc.agent_id}</strong>
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--type-micro-size)', fontWeight: 700, textTransform: 'uppercase', color: OUTCOME_COLOR[inc.outcome] }}>
                       {inc.outcome}
                     </span>
@@ -220,12 +230,11 @@ export const IncidentsView: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
                 <button
                   type="button"
-                  aria-label={playing ? 'Pause replay' : 'Play replay at 4x'}
                   onClick={() => {
                     if (!playing && clamped >= end) setT(start);
                     setPlaying((p) => !p);
                   }}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 'var(--space-2) var(--space-3)', backgroundColor: 'var(--color-accent)', color: '#fff', borderRadius: 10, fontWeight: 600, fontSize: 'var(--type-body-sm-size)' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 'var(--space-2) var(--space-3)', backgroundColor: 'var(--color-accent)', color: 'var(--color-action-ink)', borderRadius: 10, fontWeight: 600, fontSize: 'var(--type-body-sm-size)' }}
                 >
                   {playing ? <Pause size={13} /> : <Play size={13} fill="currentColor" />} {playing ? 'Pause' : 'Play 4×'}
                 </button>
@@ -298,10 +307,39 @@ export const IncidentsView: React.FC = () => {
                   </div>
                 </div>
               </div>
+              <SeenBefore verdict={replayVerdict} onUseFix={(fix) => navigate(
+                `/agents/${encodeURIComponent(incident.agent_id)}`,
+                { state: { historicalFix: fix } },
+              )} />
             </div>
           )}
         </div>
       </Panel>
+
+      {incident && (
+        <div className={firstAlert && intervention ? 'fr-replay-review' : undefined}>
+          <SimilarIncidents key={base?.id} target={recordedAlert == null ? null : { incidentId: recordedAlert }} />
+          {firstAlert && intervention && (
+            <div className="fr-projector-only">
+              <FinalRoundPanel title="Containment">
+                <dl className="fr-panel-body fr-stack fr-containment">
+                  <div className="fr-between"><dt>Breaker action</dt>
+                    <dd><StateBadge state={intervention.title === 'PAUSE' ? 'paused' : 'killed'} /></dd>
+                  </div>
+                  <div className="fr-between"><dt>First alert to intervention</dt>
+                    <dd className="fr-mono">{Math.round((intervention.ts - firstAlert.ts) / 1000)} s</dd>
+                  </div>
+                  <div className="fr-between"><dt>Time of intervention</dt>
+                    <dd><time dateTime={new Date(intervention.ts).toISOString()}>
+                      {new Date(intervention.ts).toISOString().slice(11, 19)} UTC
+                    </time></dd>
+                  </div>
+                </dl>
+              </FinalRoundPanel>
+            </div>
+          )}
+        </div>
+      )}
 
       <Panel
         title="Automated Interventions Log"

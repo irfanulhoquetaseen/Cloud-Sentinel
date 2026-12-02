@@ -125,3 +125,33 @@ After design approval, the Figma handoff is the next review step. For AL-2, port
 - The Git scope check found changes only in `dashboard/design/`.
 
 From the repository root, start the prototype with `python -m http.server 8501 -d dashboard/design`. Open `http://localhost:8501/` on the machine running that command. Use **Dark theme** to switch palettes and **Preview state** to review the screen variants. On Incident replay, **Use this fix** fills a draft for review. Use **Ctrl+K** and search for **Settings** to check the command palette.
+
+## Implementation
+
+AL-2 and AL-3 are implemented in `dashboard/web/` on `alif/al-2-al-3-ui`, based on `origin/final-dev` at `ee1d0f1`. The approved prototype and its captures are pinned to the design commit so this branch can carry the implementation report without duplicating the design assets. [Approved design](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/tree/9faa9b3afb060aa60dc2d71c323f8d88473dee17/dashboard/design)
+
+- **AL-2.** Agent Detail and Replay show up to three ranked matches with loading, empty, disabled, and retryable error states. A match with a post-mortem URL opens its archived report. Replay uses the recorded alert ID and the verdict at the selected time. **Use this fix** prefills a single-key edit in the existing working memory editor and focuses it. An operator still controls Save and Resume. C3 prose that cannot be mapped to a single-key edit remains available for manual review. Wide layouts show the memory comparison on Agent Detail and containment details when Replay has a recorded breaker action.
+- **AL-3.** Settings is available from the sidebar and Ctrl+K. Judge shows read-only provider data. Alerts shows the stored host and signing status, saves receiver and severity changes, and displays the result of a signed test event. Memory import accepts CSV and JSONL, supports drag-and-drop, and shows counts and line-numbered errors. The sample CSV is available in the UI.
+- **Design.** The implementation uses the approved light and dark color values, flat action controls, five breaker state colors, Urbanist, and tabular JetBrains Mono. The theme setting persists across pages and reloads. The existing dashboard shell, operational controls, and Replay timeline remain available.
+- **API.** The selected base already implements the required production routes. The Python mock omits the memory import endpoint. The preview enables a typed fallback in the API client only after an import returns 404 and health reports mock mode. The fallback validates files locally, reports duplicates and errors, and identifies its results as a preview.
+
+### Implementation verification
+
+- `npm run build` passed. Vitest passed all 130 tests across 23 files.
+- Playwright passed all 17 tests, including the AL-2 and AL-3 flows. Axe checked the routes, both themes, the post-mortem, and the draft and Settings interactions. Separate Chromium checks at 1280 and 1920 exercised the actual mock import fallback with the 20-row sample and found all 20 duplicates on retry.
+- `python -m pytest -q` ran in a temporary copy with the web changes and returned **1 failed, 1,761 passed, 11 skipped, 35 deselected**. The dashboard build test passed. The single failure, `infra/tests/test_docker_exec.py::test_pause_resume_kill_restart`, reproduces with a direct Docker pause because the managed daemon lacks `cgroup.freeze`.
+
+### Preview and manual checks
+
+The Cloud preview runs Vite on port 8501. The mock API runs through Uvicorn on 8010 because Cloud reserves 8000. In a local checkout, the mock can use its standard port.
+
+```bash
+# From the repository root, terminal 1
+python -m shared.mocks.mock_api
+
+# From the repository root, terminal 2
+cd dashboard/web
+CS_API_URL=http://127.0.0.1:8000 VITE_MOCK_MEMORY_IMPORT=1 npm run dev -- --host 0.0.0.0 --port 8501
+```
+
+Open `/agents/beta` to inspect a match and use the fix to fill the editor. Open `/incidents` and pick the beta incident with a recorded alert to check its matches. The mock regenerates verdict timestamps on poll, so the Playwright replay test uses stable, synthetic timestamps for the alert and verdict. Press Ctrl+K, open Settings, switch tabs, and import the sample CSV. Use **Dark theme** to verify the other palette.
