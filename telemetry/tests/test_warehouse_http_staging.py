@@ -42,6 +42,10 @@ def test_warehouse_http_staging(tmp_path):
             assert result and result[0]["agent_id"] == agent
             local._insert(table, {**row, "id": result[0]["id"]})
         remote_manifest = export(tmp_path / "remote", source, page_size=2)
+        refreshed = export(tmp_path / "remote", source, page_size=2)
+        assert refreshed["counts"] == remote_manifest["counts"]
+        assert refreshed["partitions"] == remote_manifest["partitions"]
+        remote_manifest = refreshed
         local_manifest = export(tmp_path / "local", local, page_size=2)
         db = duckdb.connect()
         try:
