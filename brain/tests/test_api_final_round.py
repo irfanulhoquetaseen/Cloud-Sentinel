@@ -6,6 +6,9 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
+import httpx
+
+from brain import similar as brain_similar
 from brain.api import create_app
 from shared.contracts import AlertRow, JUDGE_PROVIDERS
 from shared.mocks import mock_api
@@ -14,6 +17,24 @@ from telemetry.memory import MemoryDoc, MemoryMatch
 SECRETS = {"anthropic_api_key": "FAKEKEY-claude", "gemini_api_key": "FAKEKEY-gemini",
            "openai_compat_api_key": "FAKEKEY-compat", "openai_compat_base_url": "https://llm.test/v1/secret-path",
            "openai_compat_model": "some-model", "ollama_url": "http://ollama.test:1234"}
+
+
+REAL_OLLAMA_PROBE = brain_similar._probe_ollama   # kept before the fixture below replaces it
+
+
+@pytest.fixture(autouse=True)
+def ollama_check(monkeypatch):
+    """No test asks a real Ollama server. `state["up"]` is what the check answers; `state["calls"]` counts it."""
+    state = {"up": True, "calls": []}
+
+    def probe(url):
+        state["calls"].append(url)
+        return state["up"]
+
+    brain_similar._ollama_seen.clear()
+    monkeypatch.setattr(brain_similar, "_probe_ollama", probe)
+    yield state
+    brain_similar._ollama_seen.clear()
 
 
 def match(doc_id, score=0.9, pattern="semantic_loop"):
@@ -178,6 +199,59 @@ def test_judge_providers_never_show_a_key_or_url(sim, cfg):
 def test_openai_compat_needs_all_three_settings(sim, cfg):
     body = client(sim, cfg, **{**SECRETS, "openai_compat_model": ""}).get("/v1/judge/providers").json()
     assert not next(p for p in body["providers"] if p["name"] == "openai_compat")["configured"]
+
+
+def test_ollama_is_not_configured_when_the_server_does_not_answer(sim, cfg, ollama_check):
+    ollama_check["up"] = False
+    response = client(sim, cfg, judge="ollama", **SECRETS).get("/v1/judge/providers")
+    assert response.status_code == 200
+    by_name = {p["name"]: p for p in response.json()["providers"]}
+    assert not by_name["ollama"]["configured"] and by_name["ollama"]["active"]   # still the chosen judge
+    assert by_name["ollama"]["model"] == cfg.ollama_model
+    assert by_name["claude"]["configured"] and by_name["openai_compat"]["configured"]   # others as before
+    assert "ollama.test" not in response.text
+    ollama_check["up"] = True
+    brain_similar._ollama_seen.clear()
+    again = client(sim, cfg, **SECRETS).get("/v1/judge/providers").json()["providers"]
+    assert next(p for p in again if p["name"] == "ollama")["configured"]
+
+
+def test_the_ollama_check_is_asked_once_in_a_few_seconds(monkeypatch, ollama_check):
+    now = [1000.0]
+    monkeypatch.setattr(brain_similar.time, "monotonic", lambda: now[0])
+    ollama_check["up"] = False
+    assert not brain_similar.ollama_answers("http://x.test") and not brain_similar.ollama_answers("http://x.test")
+    assert ollama_check["calls"] == ["http://x.test"]            # a failure is remembered too
+    ollama_check["up"] = True
+    now[0] += brain_similar.OLLAMA_CHECK_CACHE_SECONDS - 0.1
+    assert not brain_similar.ollama_answers("http://x.test")     # still the old answer
+    now[0] += 0.2
+    assert brain_similar.ollama_answers("http://x.test") and len(ollama_check["calls"]) == 2
+
+
+@pytest.mark.parametrize("reply, answered", [
+    (httpx.Response(200, json={"models": []}), True),
+    (httpx.Response(500), False), (httpx.Response(404), False),
+    (httpx.ConnectError("refused"), False), (httpx.ReadTimeout("slow"), False)])
+def test_the_real_ollama_probe_reads_api_tags_with_a_short_timeout(monkeypatch, reply, answered):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    real_client = httpx.Client
+    monkeypatch.setattr(brain_similar.httpx, "Client",
+                        lambda **kw: real_client(**kw, transport=httpx.MockTransport(handler)))
+    assert REAL_OLLAMA_PROBE("http://ollama.test:1234") is answered
+    assert seen[0].url.path == "/api/tags" and seen[0].method == "GET"
+    assert seen[0].extensions["timeout"]["read"] == brain_similar.OLLAMA_CHECK_TIMEOUT_SECONDS <= 0.5
+
+
+def test_a_bad_ollama_url_is_just_not_configured():
+    assert REAL_OLLAMA_PROBE("not a url") is False and REAL_OLLAMA_PROBE("") is False
 
 
 # ── auth and mock parity ────────────────────────────────────────────────────

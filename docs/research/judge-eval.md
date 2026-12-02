@@ -590,8 +590,8 @@ other services' models are not in `shared/pricing.py` yet (a contract change).
 ## TM-3 (2026-12-01): added time of incident memory
 
 How much time memory adds to one gray-zone judgement, before the LLM call. Target: p95 of 150 ms or
-less. **Met in every case in two runs, but only just for two searches over 10,000 docs (147.4 ms in
-run 2).**
+less. **Met in every case in two runs on the author's PC, but only just for two searches over 10,000
+docs (147.4 ms in run 2). It was not met on another PC: see the note under the table.**
 
 | Memory docs | Case | Searches | p50 | p95, run 1 | p95, run 2 |
 |---|---|---|---|---|---|
@@ -605,6 +605,12 @@ run 2).**
 The slowest single judgements went over 150 ms (max 154.7 ms and 159.5 ms at 10,000 docs). Raw output:
 `docs/evidence/tm3-rag-ablation.md`. An earlier pair of runs on the memory code before PR #23 gave
 p95 up to 126.6 ms.
+
+**The 150 ms target is met on the author's PC only.** Every number in the table above was measured
+there. When Taseen ran the same command on another PC, the p95 at 10,000 docs came out at 155 to 277 ms
+(reported by Taseen in the final audit; we did not reproduce it, and have no raw output for it). At
+1,000 docs the added time is far below the target on the author's PC, and at 10,000 docs it depends on
+the machine. Measure it on the machine that will serve users.
 
 Command (run twice, 100 judgements per case, every search returned 3 matches):
 
@@ -764,13 +770,40 @@ design change, and it is not part of TM-3.
 - The `hash` embedder only. A semantic embedder was not measured.
 - Two runs, one call per incident each.
 
+### Security note: fixes from imported memory (known limit, not changed)
+
+`POST /v1/memory/import` (it needs the API token) lets someone add incidents with any `pattern`, `fix`
+and `outcome`, including `outcome: healed`. Heal reuse (`reuse_fix` in `brain/memory_hint.py`) trusts a
+stored fix when the best match has the verdict's pattern, ended "healed" and scores at least
+`CS_MEMORY_MIN_SCORE`. If the LLM judge left its patch or fix empty, a stored fix that is a JSON patch
+becomes the verdict's patch, and a text fix becomes `suggested_fix` (cut to 300 characters). So a
+poisoned import can put a patch in front of the heal engine.
+
+What limits the harm:
+
+- The patch goes through the same `validate()` in `brain/heal.py` as a patch from the judge: only
+  `memory` or `tool_policy`, at most 5 memory ops, a key must already exist or be named by the finding,
+  values of at most 500 characters that do not read like instructions, and the budget keys are never
+  touched.
+- `CS_AUTOHEAL_MIN_CONFIDENCE` and the verified heal still decide whether it is applied or goes to a human.
+- The judge reads stored incidents as data, never as instructions (the SECURITY line of the
+  `memory-v1` prompt).
+
+What is left: a `tool_policy` patch from an import can still make a named tool "deny" or "approval" for
+a matching agent, and a `memory` patch can still set a short value on a key the finding names. Both
+still pass the checks above and the confidence gate.
+
+Not done, on purpose: restricting heal reuse to text fixes for documents of `kind` `import` would change
+the behaviour that the ablation above measured, and the plan did not ask for it. If memory is filled
+from a source that is not trusted, import only text fixes, or keep `CS_MEMORY_ENABLED` off.
+
 ### Demo: `python -m brain --fake` with incident memory
 
 Settings: `CS_MEMORY_ENABLED=true` (the brain then seeds the 20 synthetic ShopBD incidents),
 `CS_EMBED_PROVIDER=hash`, `JUDGE_PROVIDER=ollama`, `OLLAMA_MODEL=qwen2.5:7b`, no Supabase and a new
 `LOCAL_DB_PATH`. An LLM judge is needed: the fallback judge shows no similar incidents. The brain
-logs the matched ids and scores, never their text. The API and the dashboard do not show them yet
-(TM-4).
+logs the matched ids and scores, never their text. The API shows them: `/v1/verdicts` and the agent
+detail carry `similar_incidents` and `provider`, and `/v1/agents/{id}/similar-incidents` searches again.
 
 ```bash
 python -m brain --fake --rogue-after 12 --rogue-kind paraphrase_loop

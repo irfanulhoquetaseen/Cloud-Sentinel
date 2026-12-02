@@ -520,7 +520,7 @@ class Judge:
             v.similar_incidents = [{"doc_id": m.doc.doc_id, "score": round(score_of(m), 4), "fix": m.doc.fix}
                                    for m in similar]
             reuse_fix(v, similar, self.cfg)
-            # ids and scores only, never the stored text (until the API shows them, TM-4)
+            # the log gets ids and scores only, never the stored text (the API shows them, TM-4)
             log.info("similar incidents for %s: %s%s", agent_id,
                      ", ".join(f"{s['doc_id']} ({s['score']:.2f})" for s in v.similar_incidents),
                      f" · fix reused from {v.fix_from_memory}" if v.fix_from_memory else "")
