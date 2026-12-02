@@ -236,6 +236,7 @@ class Settings:
     webhook_url: str = ""
     webhook_secret: str = ""
     alert_min_severity: str = "warn"
+    dashboard_url: str = ""
 
     @property
     def use_supabase(self) -> bool:
@@ -348,6 +349,7 @@ def load_settings() -> Settings:
         webhook_url=_str("CS_WEBHOOK_URL"),
         webhook_secret=_str("CS_WEBHOOK_SECRET"),
         alert_min_severity=_str("CS_ALERT_MIN_SEVERITY", "warn").lower(),
+        dashboard_url=_str("CS_DASHBOARD_URL"),
     )
 
 
