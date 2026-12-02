@@ -17,6 +17,7 @@ opentelemetry-proto>=1.30
 docker>=7.0
 # Store
 supabase>=2.0
+duckdb==1.4.3         # FJ-7 Parquet warehouse
 # Dashboard
 streamlit>=1.40
 pandas>=2.0
