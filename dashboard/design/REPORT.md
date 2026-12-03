@@ -155,3 +155,40 @@ CS_API_URL=http://127.0.0.1:8000 VITE_MOCK_MEMORY_IMPORT=1 npm run dev -- --host
 ```
 
 Open `/agents/beta` to inspect a match and use the fix to fill the editor. Open `/incidents` and pick the beta incident with a recorded alert to check its matches. The mock regenerates verdict timestamps on poll, so the Playwright replay test uses stable, synthetic timestamps for the alert and verdict. Press Ctrl+K, open Settings, switch tabs, and import the sample CSV. Use **Dark theme** to verify the other palette.
+
+## 11. Real-backend rehearsal · 2026-12-04
+
+Tested the fork's AL-4 integration tree at `840c646` using the real FastAPI brain, simulated ShopBD agents, throwaway SQLite, hash embeddings, and the repository's dashboard. Playwright used local Chromium with no C2 route interception. The fallback session exercised the default stack. A second session used the real OpenAI-compatible adapter against a deterministic **local judge fixture** so C3 retrieval and the verdict could be checked without a hosted model. A third fresh store contained imported synthetic incidents with unambiguous one-key fixes.
+
+| Scenario | Result | Screenshot prefix |
+| --- | --- | --- |
+| Agent Detail with fallback | The real Beta search endpoint returned ranked history. The number of matches varied as live evidence aged. Fallback verdicts omit C3 matches by design. | `agent-detail` |
+| C3 verdict with seeded demo history | The local fixture session rendered “Seen before” from the real verdict and ranked the API matches. The bundled prose fixes stayed informational. | `seen-before` |
+| C3 verdict with a specific memory assignment | An imported fix produced “Use this fix.” Playwright verified the editor text and the unchanged persisted memory version, then clicked Save and verified the new server version and value. | `structured-fix`, `memory-draft`, `memory-saved` |
+| Incident Replay | The recorded incident loaded ranked matches through C2 and its current post-mortem returned HTTP 200. | `incident-replay` |
+| Linked post-mortem | A prior recorded match opened its real post-mortem in the dialog. Escape closed the dialog in both themes and sizes. | `linked-postmortem` |
+| Judge | The real endpoint showed Fallback as active and listed the provider configuration states. | `settings-judge` |
+| Alert delivery | Saved a loopback receiver via Settings. The receiver accepted an event with a signing header, and the UI showed delivery success. After shutdown, the UI showed the failure toast. Only the receiver host appears in Settings. | `settings-alert-success`, `settings-alert-failure` |
+| Memory import | The sample CSV imported all 20 rows, the second upload skipped all 20 duplicates, and malformed JSONL showed the line 1 error. | `settings-import-imported`, `settings-import-duplicates`, `settings-import-error` |
+| API authentication | With `CS_API_TOKEN` on the backend only, the browser received HTTP 401 and Settings and Fleet showed “missing or wrong X-CS-Token.” With the matching token on the server-side Vite proxy, Fleet returned HTTP 200. | `settings-unauthorized`, `fleet-unauthorized` |
+
+The [capture directory](shots/real-backend/) uses `<prefix>-<light|dark>-<1280|1920>.png`. Viewports were 1280×800 and 1920×1080. Runtime credentials, receiver URL and request bodies were kept off the screenshots.
+
+### Reproduce the core rehearsal
+
+1. From the repository root, choose an unused loopback API port and a temporary database path. Run `CS_API_PORT=18010 LOCAL_DB_PATH="$(mktemp -d)/cloudsentinel.db" CS_MEMORY_ENABLED=true CS_EMBED_PROVIDER=hash JUDGE_PROVIDER=fallback python -m brain --fake --no-auto-rogue` with the SQLite configuration. Start the dashboard in `dashboard/web` with `CS_API_URL=http://127.0.0.1:18010 npm run dev`.
+2. Run `CS_API_URL=http://127.0.0.1:18010 python scripts/demo.py rogue beta paraphrase_loop` from the root. Open `/agents/beta`, check Similar past incidents, then open `/incidents` and review the recorded incident. Open the linked post-mortem when a match exposes a recorded report.
+3. To test C3, use a configured non-fallback judge and keep memory enabled. For the actionable-fix case, use synthetic history with a fix exactly like `Set memory "order_4471" to "cancelled - skip it and move on"`. Confirm the persisted version stays unchanged after “Use this fix,” then verify the new value after Save.
+4. In Settings, check Judge, exercise alert delivery with a local POST receiver and local signing secret, then shut the receiver down and verify the error toast. Upload `dashboard/web/public/examples/incident-history.sample.csv` twice and try invalid JSONL such as a line with an unmatched opening brace.
+5. Restart the API with a throwaway `CS_API_TOKEN` and verify the 401 message when the proxy lacks it. Set the same token in the Vite server process and verify a successful Fleet response and the rendered Fleet page.
+
+Tamjid owns verdict and authentication contracts. The offline fallback intentionally omits C3 and direct browser requests to a protected API require a server-side proxy that attaches the token. Fojle owns demo history and alert delivery. Seeded natural-language fixes provide context, while the editor accepts unambiguous one-key assignments. No frontend defect requiring a runtime change was observed in this matrix.
+
+## 12. Long-term care
+
+| When | Check and owner |
+| --- | --- |
+| Dashboard PR | Alif rebases or updates from the fork's `final-dev`, checks the folder guard, runs Vitest, the TypeScript/Vite build, and Playwright with axe. The merge gate is the five required CI checks at the verified PR head. |
+| Change to C2, C3, auth, memory or alerts | Alif reruns the relevant real-backend rows above and updates screenshots when behavior changes. Tamjid handles API, judge and auth contract issues. Fojle handles memory, import and alert delivery. |
+| Final rehearsal or portal update | Alif checks the signed-out Figma link once available, revisits the demo with Taseen, and rebuilds any pitch exports affected by changed UI or source measurements. Taseen owns the portal, official integration and the video master. |
+| Regression or failed rehearsal | Record the SHA, exact failing assertion, browser or API evidence, and owner. Re-run the affected scenario after the fix and record the actual results before the final-dev handoff. |
