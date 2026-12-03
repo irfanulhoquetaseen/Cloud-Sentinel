@@ -16,6 +16,7 @@ opentelemetry-proto>=1.30
 # Runtime
 docker>=7.0
 # Store
+numpy==2.3.5           # FJ-1 float32 embeddings and cosine scoring (Python 3.11+)
 supabase>=2.0
 duckdb==1.4.3         # FJ-7 Parquet warehouse
 # Dashboard
