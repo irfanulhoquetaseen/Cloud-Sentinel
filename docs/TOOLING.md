@@ -5,7 +5,7 @@
 | Alif | Claude Code, Codex | `AGENTS.md`, `CLAUDE.md` (if added) |
 | Taseen | Google Antigravity | `AGENTS.md`, `.agents/rules/cloudsentinel.md` |
 | Tamjid | Claude Code (VS Code extension and `claude` CLI) with Claude Sonnet 5.5 and Claude Opus 5.5 | `AGENTS.md` |
-| Fojle | Codex | `AGENTS.md` |
+| Fojle | Codex desktop app, with the GitHub connector (PRs and issues) and Supabase MCP (his own `cloudsentinel-staging` project) | `AGENTS.md` |
 | Orin | Codex | `AGENTS.md` |
 
 MCP: CloudSentinel **exposes** an MCP server, the `cloudsentinel-mcp` package (`brain/mcp_pkg/`, 18 tools, 11 in read-only mode; install steps in `brain/MCP.md`). Tamjid used it as a client from Claude Code over stdio and over Streamable HTTP with a bearer token (`CS_API_TOKEN`), and from a small Python MCP client in the tests. Claude Desktop install steps are documented but were not tested.
