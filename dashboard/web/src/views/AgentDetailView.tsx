@@ -1,3 +1,5 @@
+import { MetricHint, metric } from '../components/MetricHint';
+import { fmtUsd } from '../utils/costView';
 import { livePoll } from '../utils/live';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
@@ -569,28 +571,21 @@ export const AgentDetailView: React.FC = () => {
           onSubmit={handleBudgetSubmit}
           style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}
         >
-          <span
-            style={{
-              fontSize: 'var(--type-micro-size)',
-              fontFamily: 'var(--font-mono)',
-              color: 'var(--color-text-muted)',
-            }}
-          >
-            BUDGET ($):
-          </span>
+          <label htmlFor="agent-budget" className="stat-label">Budget ($)</label>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <DollarSign
               size={14}
               style={{ position: 'absolute', left: '8px', color: 'var(--color-text-muted)' }}
             />
             <input
+              id="agent-budget"
               type="number"
-              step="0.1"
+              step="any"
               min="0"
               data-testid="budget-input"
               value={budgetInput}
               onChange={(e) => setBudgetInput(e.target.value)}
-              placeholder="0.50"
+              placeholder="0.5000"
               style={{
                 width: '100px',
                 padding: 'var(--space-2) var(--space-3) var(--space-2) 26px',
@@ -600,7 +595,6 @@ export const AgentDetailView: React.FC = () => {
                 color: 'var(--color-text-primary)',
                 fontFamily: 'var(--font-mono)',
                 fontSize: 'var(--type-body-sm-size)',
-                outline: 'none',
               }}
             />
           </div>
@@ -664,19 +658,19 @@ export const AgentDetailView: React.FC = () => {
                           latestVerdict.action === 'KILL'
                             ? 'var(--color-state-killed-bg)'
                             : latestVerdict.action === 'PAUSE'
-                            ? 'var(--color-state-suspicious-bg)'
+                            ? 'var(--color-state-paused-bg)'
                             : 'var(--color-state-healthy-bg)',
                         color:
                           latestVerdict.action === 'KILL'
                             ? 'var(--color-state-killed)'
                             : latestVerdict.action === 'PAUSE'
-                            ? 'var(--color-state-suspicious)'
+                            ? 'var(--color-state-paused)'
                             : 'var(--color-state-healthy)',
                         border: `1px solid ${
                           latestVerdict.action === 'KILL'
                             ? 'var(--color-state-killed-border)'
                             : latestVerdict.action === 'PAUSE'
-                            ? 'var(--color-state-suspicious-border)'
+                            ? 'var(--color-state-paused-border)'
                             : 'var(--color-state-healthy-border)'
                         }`,
                       }}
@@ -697,7 +691,7 @@ export const AgentDetailView: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
                     <div style={{ textAlign: 'right' }}>
                       <span style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)', display: 'block' }}>
-                        CONFIDENCE
+                        <MetricHint detail={metric.confidence}>CONFIDENCE</MetricHint>
                       </span>
                       <span
                         className="tabular-nums"
@@ -925,7 +919,7 @@ export const AgentDetailView: React.FC = () => {
                               color: 'var(--color-text-muted)',
                             }}
                           >
-                            {call.value_usd ? `$${call.value_usd.toFixed(2)}` : 'FREE'}
+                            <MetricHint detail={metric.spendAtStake}>{fmtUsd(call.value_usd)}</MetricHint>
                           </span>
                           <span
                             style={{
@@ -1093,8 +1087,8 @@ export const AgentDetailView: React.FC = () => {
                     >
                       <th style={{ padding: 'var(--space-2) var(--space-3)' }}>OPERATION</th>
                       <th style={{ padding: 'var(--space-2) var(--space-3)' }}>STATUS</th>
-                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}>DURATION</th>
-                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}>TOKENS / COST</th>
+                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}><MetricHint detail={metric.elapsed}>DURATION</MetricHint></th>
+                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}><MetricHint detail={metric.spans}>TOKENS / COST</MetricHint></th>
                       <th style={{ padding: 'var(--space-2) var(--space-3)' }}>ATTRIBUTES</th>
                     </tr>
                   </thead>
@@ -1127,7 +1121,7 @@ export const AgentDetailView: React.FC = () => {
                           {span.duration_ms ? `${span.duration_ms.toFixed(1)} ms` : '—'}
                         </td>
                         <td className="tabular-nums" style={{ padding: 'var(--space-2) var(--space-3)', color: 'var(--color-telemetry-cyan)' }}>
-                          {span.cost_usd ? `$${span.cost_usd.toFixed(4)}` : '—'}
+                          {fmtUsd(span.cost_usd)}
                         </td>
                         <td
                           style={{
@@ -1175,7 +1169,7 @@ export const AgentDetailView: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    CURRENT STATE
+                    <MetricHint detail={metric.state}>CURRENT STATE</MetricHint>
                   </div>
                   <div style={{ fontSize: 'var(--type-body-size)', fontWeight: 700, marginTop: '2px' }}>
                     <StateBadge state={agent.state} />
@@ -1184,7 +1178,7 @@ export const AgentDetailView: React.FC = () => {
 
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    BURN RATE
+                    <MetricHint detail={metric.burn}>BURN RATE</MetricHint>
                   </div>
                   <div
                     className="tabular-nums"
@@ -1196,13 +1190,13 @@ export const AgentDetailView: React.FC = () => {
                       color: agent.usd_per_min > 0.1 ? 'var(--color-state-suspicious)' : 'var(--color-text-primary)',
                     }}
                   >
-                    ${agent.usd_per_min.toFixed(4)}/min
+                    {fmtUsd(agent.usd_per_min)}/min
                   </div>
                 </div>
 
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    SPEND / BUDGET
+                    <MetricHint detail={metric.budget}>SPEND / BUDGET</MetricHint>
                   </div>
                   <div
                     className="tabular-nums"
@@ -1213,13 +1207,13 @@ export const AgentDetailView: React.FC = () => {
                       marginTop: '2px',
                     }}
                   >
-                    ${agent.spend_usd.toFixed(2)} / ${agent.budget_usd.toFixed(2)}
+                    {fmtUsd(agent.spend_usd)} / {fmtUsd(agent.budget_usd)}
                   </div>
                 </div>
 
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    LOOP SCORE
+                    <MetricHint detail={metric.loop}>LOOP SCORE</MetricHint>
                   </div>
                   <div
                     className="tabular-nums"

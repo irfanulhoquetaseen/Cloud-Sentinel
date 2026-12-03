@@ -152,9 +152,9 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
 
       // Check Bento KPI metrics
       await waitFor(() => {
-        expect(screen.getByText('$142.5000')).toBeInTheDocument();
+        expect(screen.getByText('$142.50')).toBeInTheDocument();
       });
-      expect(screen.getByText('$1.1700')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Fleet spend' })).toHaveTextContent('$1.17');
 
       // Check agent cards
       expect(screen.getByText('alpha')).toBeInTheDocument();

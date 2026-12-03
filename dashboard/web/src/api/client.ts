@@ -98,7 +98,7 @@ export const settingsPaths = {
 } as const;
 
 export const api = {
-  getHealth: () => request<HealthResponse>('/v1/health'),
+  getHealth: (signal?: AbortSignal) => request<HealthResponse>('/v1/health', { signal }),
 
   getFleet: () => request<FleetResponse>('/v1/fleet'),
 

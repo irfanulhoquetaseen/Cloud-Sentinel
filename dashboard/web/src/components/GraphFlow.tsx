@@ -1,3 +1,4 @@
+import { MetricHint, metric } from './MetricHint';
 import React, { useMemo } from 'react';
 import { ReactFlow, MarkerType, Position, type Node, type Edge } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -101,13 +102,13 @@ export const GraphFlow: React.FC<GraphFlowProps> = ({ feed, paused }) => {
           targetPosition: Position.Left,
           style: {
             fontFamily: 'var(--font-mono)',
-            fontSize: 12,
+            fontSize: 'var(--type-micro-size)',
             fontWeight: 600,
             color: 'var(--color-text-primary)',
             background: 'var(--color-surface)',
             border: `2px solid ${isLast ? 'var(--chart-indigo)' : 'var(--color-border)'}`,
-            borderRadius: 12,
-            padding: '6px 12px',
+            borderRadius: 'var(--radius-md)',
+            padding: 'var(--space-2) var(--space-3)',
             width: 'auto',
             minWidth: 110,
           },
@@ -119,7 +120,7 @@ export const GraphFlow: React.FC<GraphFlowProps> = ({ feed, paused }) => {
   const edges: Edge[] = useMemo(
     () =>
       model.edges.map((e) => {
-        const color = e.inCycle ? 'var(--chart-red)' : 'var(--color-control-border)';
+        const color = e.inCycle ? 'var(--color-state-suspicious)' : 'var(--color-control-border)';
         return {
           id: `${e.source}->${e.target}`,
           source: e.source,
@@ -176,6 +177,7 @@ export const GraphFlow: React.FC<GraphFlowProps> = ({ feed, paused }) => {
         }}
       >
         <span>framework: {framework}</span>
+        <MetricHint detail={metric.calls}>Calls between nodes</MetricHint>
         {model.loopLabel && (
           <span data-testid="graph-loop-caption" style={{ color: 'var(--color-state-suspicious)', fontWeight: 700 }}>
             {model.loopLabel}
@@ -197,7 +199,7 @@ export const GraphFlow: React.FC<GraphFlowProps> = ({ feed, paused }) => {
             <tr style={{ color: 'var(--color-text-muted)', textAlign: 'left' }}>
               {['time', 'step', 'node', 'changed', 'next', 'status'].map((h) => (
                 <th key={h} style={{ padding: 'var(--space-1) var(--space-2)', fontWeight: 600 }}>
-                  {h}
+                  {h === 'step' ? <MetricHint detail={metric.graphStep}>{h}</MetricHint> : h}
                 </th>
               ))}
             </tr>
