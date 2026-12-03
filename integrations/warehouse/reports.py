@@ -8,6 +8,7 @@ from pathlib import Path
 
 import duckdb
 
+from integrations.warehouse.retention import snapshot_lock
 from shared.store import WAREHOUSE_COLUMNS
 
 QUERIES = {
@@ -27,6 +28,11 @@ def report(root: Path, days: int = 7, now: datetime | None = None) -> dict:
     if days < 1:
         raise ValueError("days must be positive")
     root = Path(root)
+    with snapshot_lock(root):
+        return _report(root, days, now)
+
+
+def _report(root, days, now):
     manifest = json.loads((root / "latest.json").read_text(encoding="utf-8"))
     run_id = manifest["run"]
     if len(run_id) != 32 or any(c not in "0123456789abcdef" for c in run_id):
@@ -59,7 +65,9 @@ def report(root: Path, days: int = 7, now: datetime | None = None) -> dict:
             with (out / (name + ".csv")).open("w", encoding="utf-8", newline="") as file:
                 writer = csv.writer(file)
                 writer.writerow(headers)
-                writer.writerows(rows)
+                for row in rows:
+                    writer.writerow("'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@"))
+                                    else v for v in row)
             markdown.extend([f"## {name.replace('_', ' ').title()}", "", "| " + " | ".join(headers) + " |", "| " + " | ".join(['---'] * len(headers)) + " |"])
             markdown.extend("| " + " | ".join(str(v).replace('|', '\\|').replace('\n', ' ') if v is not None else '' for v in row) + " |" for row in rows)
             markdown.append("")

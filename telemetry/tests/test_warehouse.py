@@ -11,6 +11,22 @@ from telemetry.tests.test_supabase_store_reads import make_supabase
 NOW = datetime(2026, 12, 2, 12, tzinfo=timezone.utc)
 
 
+def test_report_csv_escapes_formula_text_only(tmp_path):
+    import csv
+
+    store = LocalStore(":memory:")
+    dangerous = ["=1+1", "+SUM(2)", "-2+1", "@SUM(1)", "\t=2"]
+    for agent in dangerous:
+        store._insert("spans", dict(agent_id=agent, created_at=NOW.isoformat(), cost_usd=-2))
+    export(tmp_path, store)
+    result = report(tmp_path, 7, NOW)
+    with (tmp_path / "reports" / "daily_spend.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert {r["agent_id"] for r in rows} == {"'" + v for v in dangerous}
+    assert all(float(r["spend_usd"]) == -2 for r in rows)
+    assert {r["agent_id"] for r in result["daily_spend"]} == set(dangerous)
+
+
 def seed(store):
     for table, row in [
         ("spans", dict(agent_id="a", created_at="2026-12-02T05:00:00+06:00", cost_usd=1.25)),
@@ -111,3 +127,54 @@ def test_report_excludes_future_rows(tmp_path):
     store._insert("spans", dict(agent_id="a", created_at="2026-12-03T00:00:00Z", cost_usd=20))
     export(tmp_path, store)
     assert report(tmp_path, 7, NOW)["daily_spend"] == []
+
+def test_prune_preview_apply_and_reuse(tmp_path):
+    import os
+    from integrations.warehouse.retention import prune
+
+    store = LocalStore(":memory:")
+    seed(store)
+    first, second, latest = [export(tmp_path, store)["run"] for _ in range(3)]
+    runs = tmp_path / "runs"
+    unrelated = runs / "manual"
+    unrelated.mkdir()
+    for timestamp, name in enumerate([latest, first, second], 1):
+        os.utime(runs / name, (timestamp, timestamp))
+    assert prune(tmp_path, 2) == [first]
+    assert (runs / first).exists()
+    assert prune(tmp_path, 2, apply=True) == [first]
+    assert (runs / second).exists() and unrelated.exists()
+    assert not (runs / first).exists()
+    assert prune(tmp_path, 1, apply=True) == [second]
+    assert prune(tmp_path, 1, apply=True) == []
+    assert export(tmp_path, store)["counts"]["spans"] == 2
+    assert sum(r["spend_usd"] for r in report(tmp_path, 7, NOW)["daily_spend"]) == 3.25
+
+
+def test_prune_requires_valid_manifest_and_positive_keep(tmp_path):
+    import json
+    from integrations.warehouse.retention import prune
+
+    run = export(tmp_path, LocalStore(":memory:"))["run"]
+    with pytest.raises(ValueError):
+        prune(tmp_path, 0, apply=True)
+    for invalid in ("../other", "a" * 32):
+        (tmp_path / "latest.json").write_text(json.dumps({"run": invalid}))
+        with pytest.raises((FileNotFoundError, ValueError)):
+            prune(tmp_path, 1, apply=True)
+        assert (tmp_path / "runs" / run).exists()
+
+
+def test_active_snapshot_blocks_exclusive_prune_lock(tmp_path):
+    import sqlite3
+    from integrations.warehouse.retention import snapshot_lock
+
+    with snapshot_lock(tmp_path), snapshot_lock(tmp_path):
+        contender = sqlite3.connect(tmp_path / ".snapshot-lock.sqlite", timeout=0)
+        try:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                contender.execute("BEGIN EXCLUSIVE")
+        finally:
+            contender.close()
+    with snapshot_lock(tmp_path, exclusive=True):
+        pass

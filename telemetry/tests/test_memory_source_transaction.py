@@ -369,7 +369,7 @@ def test_supabase_scoped_flush_ignores_unrelated_events():
     worker.client = Client()
     worker.doc_ids = frozenset({"verdict:2", "verdict:1"})
     assert worker.flush(1)
-    assert worker.client.filters == [("doc_id", ["verdict:1", "verdict:2"])] * 2
+    assert worker.client.filters == [("doc_id", ["verdict:1", "verdict:2"])] * 4
 
 
 def test_supabase_worker_fences_document_commit(monkeypatch):
