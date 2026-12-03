@@ -58,11 +58,19 @@ body { background: var(--canvas); }
 .eyebrow { color: var(--action); font-size: 1cqw; }
 .problem-cycle { list-style: none; padding: 0; margin: 0; display: grid; gap: .6cqw; }
 .problem-cycle li { border-top: 1px solid var(--line); padding: .65cqw 0 .1cqw; }
-.problem-cycle li::before { content: '↳'; margin-right: .6cqw; color: var(--action); }
+.problem-cycle li::before {
+  content: "";
+  display: inline-block;
+  width: .5cqw;
+  height: .5cqw;
+  margin: 0 .75cqw .17cqw .12cqw;
+  border: solid var(--action);
+  border-width: 0 .13cqw .13cqw 0;
+  transform: rotate(-45deg);
+}
 .deck a { color: var(--action); }
 .demo-url { color: var(--action); font-size: 1.8cqw; overflow-wrap: anywhere; }
 .slide .system-flow { height: 25cqw; width: 100%; }
 .round-trip { color: var(--action); font: 1.3cqw var(--mono); }
 .metric-grid .card { min-height: 11cqw; }
-.cards .card:nth-child(2) .metric { overflow-wrap: normal; }
 .metric-grid .copy { max-width: 95%; }
