@@ -127,3 +127,54 @@ def test_report_excludes_future_rows(tmp_path):
     store._insert("spans", dict(agent_id="a", created_at="2026-12-03T00:00:00Z", cost_usd=20))
     export(tmp_path, store)
     assert report(tmp_path, 7, NOW)["daily_spend"] == []
+
+def test_prune_preview_apply_and_reuse(tmp_path):
+    import os
+    from integrations.warehouse.retention import prune
+
+    store = LocalStore(":memory:")
+    seed(store)
+    first, second, latest = [export(tmp_path, store)["run"] for _ in range(3)]
+    runs = tmp_path / "runs"
+    unrelated = runs / "manual"
+    unrelated.mkdir()
+    for timestamp, name in enumerate([latest, first, second], 1):
+        os.utime(runs / name, (timestamp, timestamp))
+    assert prune(tmp_path, 2) == [first]
+    assert (runs / first).exists()
+    assert prune(tmp_path, 2, apply=True) == [first]
+    assert (runs / second).exists() and unrelated.exists()
+    assert not (runs / first).exists()
+    assert prune(tmp_path, 1, apply=True) == [second]
+    assert prune(tmp_path, 1, apply=True) == []
+    assert export(tmp_path, store)["counts"]["spans"] == 2
+    assert sum(r["spend_usd"] for r in report(tmp_path, 7, NOW)["daily_spend"]) == 3.25
+
+
+def test_prune_requires_valid_manifest_and_positive_keep(tmp_path):
+    import json
+    from integrations.warehouse.retention import prune
+
+    run = export(tmp_path, LocalStore(":memory:"))["run"]
+    with pytest.raises(ValueError):
+        prune(tmp_path, 0, apply=True)
+    for invalid in ("../other", "a" * 32):
+        (tmp_path / "latest.json").write_text(json.dumps({"run": invalid}))
+        with pytest.raises((FileNotFoundError, ValueError)):
+            prune(tmp_path, 1, apply=True)
+        assert (tmp_path / "runs" / run).exists()
+
+
+def test_active_snapshot_blocks_exclusive_prune_lock(tmp_path):
+    import sqlite3
+    from integrations.warehouse.retention import snapshot_lock
+
+    with snapshot_lock(tmp_path), snapshot_lock(tmp_path):
+        contender = sqlite3.connect(tmp_path / ".snapshot-lock.sqlite", timeout=0)
+        try:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                contender.execute("BEGIN EXCLUSIVE")
+        finally:
+            contender.close()
+    with snapshot_lock(tmp_path, exclusive=True):
+        pass

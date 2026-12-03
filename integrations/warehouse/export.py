@@ -13,6 +13,7 @@ from collections import defaultdict
 
 import duckdb
 
+from integrations.warehouse.retention import snapshot_lock
 from shared.store import WAREHOUSE_COLUMNS, get_store
 
 SAVING_ACTIONS = {"KILL", "PAUSE", "TOOL_DENY", "TOOL_REWRITE"}
@@ -47,10 +48,16 @@ def export(root: Path, store=None, page_size: int = 1000, *, full: bool = False)
 
     High-water IDs bound each table, but this is not a cross-table database snapshot.
     """
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    with snapshot_lock(root):
+        return _export(root, store, page_size, full)
+
+
+def _export(root, store, page_size, full):
     if page_size < 1:
         raise ValueError("page_size must be positive")
     store = store or get_store()
-    root = Path(root)
     latest = root / "latest.json"
     previous = json.loads(latest.read_text(encoding="utf-8")) if latest.exists() and not full else {}
     partitions = {}
