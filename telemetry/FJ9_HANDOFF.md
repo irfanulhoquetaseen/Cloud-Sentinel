@@ -40,10 +40,10 @@ wording and environment before publication.
   comparison; see [memory/EVAL.md](memory/EVAL.md) for all variants and the
   contextual label leakage caveat. No 70-incident Supabase accuracy run is claimed.
 - **Measured warehouse:** a synthetic 1,000,000-span local SQLite run measured
-  export **18.31 s**, query/report **0.31 s**, total **18.62 s** on 2026-12-02.
+  initial export **10.67 s**, query/report **0.15 s**, total **10.82 s** on 2026-12-02.
   `python -m integrations.warehouse.benchmark --spans 1000000` regenerates the
   synthetic span shape; seed generation is excluded. This single local result
-  is not a hosted Supabase performance claim. PR #42 records an earlier run.
+  is not a hosted Supabase performance claim. See [the benchmark record](../integrations/warehouse/BENCHMARK.md).
 - **Tunnel and alerts:** one local 3 AM demo used Cloudflare Quick Tunnel through
   a webhook-only filter to n8n; warning and critical events were observed in a
   Slack test channel. The filter blocks other paths and n8n verifies HMAC. The

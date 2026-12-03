@@ -54,6 +54,26 @@ class Incident(BaseModel):
         return value.astimezone(timezone.utc)
 
 
+def _skip_oversized_record(source: io.StringIO, start: int) -> int:
+    """Resume after the whole CSV record, including quoted continuation lines."""
+    source.seek(start)
+    quoted = False
+    field_start = True
+    consumed = 0
+    for physical_line in source:
+        consumed += 1
+        for char in physical_line:
+            if char == '"' and (quoted or field_start):
+                quoted = not quoted
+                # A second quote after a closing quote is an escaped quote.
+                field_start = not quoted
+            elif not quoted:
+                field_start = char == ","
+        if not quoted:
+            break
+    return consumed
+
+
 def import_file(path_or_bytes: str | Path | bytes, format: str | None = None, *,
                 max_rows: int = MAX_ROWS) -> dict:
     """Import valid rows; return counts and line-numbered, non-sensitive errors."""
@@ -90,9 +110,10 @@ def import_file(path_or_bytes: str | Path | bytes, format: str | None = None, *,
         return result
 
     if kind == "csv":
-        reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
+        source = io.StringIO(text, newline="")
+        reader = csv.reader(source, strict=True)
         try:
-            header = reader.fieldnames
+            header = next(reader, [])
         except csv.Error:
             error(1, "Invalid CSV header")
             return result
@@ -102,28 +123,47 @@ def import_file(path_or_bytes: str | Path | bytes, format: str | None = None, *,
             return result
 
         def rows():
-            try:
-                for row in reader:
-                    yield reader.line_num, row
-            except csv.Error:
-                error(reader.line_num, "Invalid CSV row")
+            line = reader.line_num + 1
+            while True:
+                offset = source.tell()
+                record = csv.reader(source, strict=True)
+                try:
+                    values = next(record)
+                except StopIteration:
+                    return
+                except csv.Error as exc:
+                    if "field larger than field limit" in str(exc):
+                        consumed = _skip_oversized_record(source, offset)
+                        yield line, None, "CSV field exceeds the size limit"
+                    else:
+                        consumed = record.line_num
+                        yield line, None, "Invalid CSV row"
+                    line += consumed
+                else:
+                    if values:
+                        yield line, dict(zip(header, values)), None
+                    line += record.line_num
     else:
         def rows():
             for line, raw_line in enumerate(text.splitlines(), 1):
                 if not raw_line.strip():
                     continue
                 try:
-                    yield line, json.loads(raw_line)
+                    yield line, json.loads(raw_line), None
                 except json.JSONDecodeError:
-                    yield line, None
+                    yield line, None, "Invalid JSON"
 
-    store = memory.get_store()
-    for count, (line, row) in enumerate(rows(), 1):
+    try:
+        store = memory.get_store()
+    except memory.MemoryUnavailable:
+        error(0, "Incident memory unavailable; retry the import")
+        return result
+    for count, (line, row, problem) in enumerate(rows(), 1):
         if count > max_rows:
             error(line, f"File exceeds the {max_rows} row limit")
             break
-        if row is None:
-            error(line, "Invalid JSON")
+        if problem:
+            error(line, problem)
             continue
         try:
             incident = Incident.model_validate(row)
@@ -143,6 +183,9 @@ def import_file(path_or_bytes: str | Path | bytes, format: str | None = None, *,
                             f"Symptoms: {incident.symptoms} Root cause: {incident.root_cause} Fix: {incident.fix}",
                             incident.fix, incident.outcome, incident.created_at.isoformat())
             store.index_doc(doc)
+        except memory.MemoryUnavailable:
+            error(line, "Incident memory unavailable; import stopped. Retry the import")
+            break
         except Exception:
             error(line, "Could not index this incident; retry the import")
             continue

@@ -185,3 +185,33 @@ def test_outbox_write_failure_is_reported(backend, monkeypatch):
         raise OSError("disk unavailable")
     monkeypatch.setattr(events._worker, "submit", fail)
     assert not memory.on_event({"event": "verdict", "action": "PAUSE", "doc": doc()})
+
+
+@pytest.mark.parametrize("abandoned", [False, True])
+def test_poison_event_retained_and_next_event_can_run(tmp_path, abandoned):
+    worker = events.Worker(str(tmp_path / "outbox.db"))
+    assert worker.close()  # Drive the worker by hand without sleeping through backoff.
+    worker.submit("verdict:1", {"event": "verdict", "marker": "poison"})
+    worker.submit("verdict:1", {"event": "verdict", "marker": "next"})
+    with worker._connect() as db:
+        db.execute("UPDATE memory_event_outbox SET payload='invalid-poison-json' WHERE id=1")
+    for attempt in range(events.MAX_ATTEMPTS):
+        item_id, payload, completed, token = worker._claim()
+        assert item_id == 1 and completed == attempt
+        worker._finish(item_id, "stale-token", completed, True)
+        if abandoned:
+            with worker._connect() as db:
+                db.execute("UPDATE memory_event_outbox SET lease_until=0 WHERE id=1")
+        else:
+            worker._finish(item_id, token, completed, True)
+            with worker._connect() as db:
+                db.execute("UPDATE memory_event_outbox SET next_attempt=0 WHERE id=1")
+    if abandoned:
+        assert worker._claim() is None
+    next_id, _, _, token = worker._claim()
+    assert next_id == 2
+    worker._finish(next_id, token, 0, False)
+    assert worker._claim() is None and not worker.flush(0)
+    with worker._connect() as db:
+        saved = db.execute("SELECT id,payload,attempts FROM memory_event_dead_letters").fetchone()
+        assert saved[0] == 1 and "poison" in saved[1] and saved[2] == events.MAX_ATTEMPTS

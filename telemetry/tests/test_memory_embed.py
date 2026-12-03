@@ -12,6 +12,7 @@ from telemetry.memory.embed import Embedder, MemoryUnavailable, tokens
     ("gemini", "gemini-embedding-001", {"embedding": {"values": [3, 4]}}),
 ])
 def test_provider_request(monkeypatch, provider, model, result):
+    monkeypatch.setattr(embed, "settings", SimpleNamespace(gemini_api_key="synthetic"))
     def post(url, *, json, timeout, **kwargs):
         assert timeout > 0
         if provider == "ollama":
@@ -28,6 +29,13 @@ def test_provider_request(monkeypatch, provider, model, result):
 
 def test_hash_stable():
     assert Embedder().vector("Orders API").tobytes() == Embedder().vector("orders api").tobytes()
+
+
+def test_missing_gemini_key_makes_no_request(monkeypatch):
+    monkeypatch.setattr(embed, "settings", SimpleNamespace(gemini_api_key="  "))
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: pytest.fail("unexpected network request"))
+    with pytest.raises(MemoryUnavailable, match="GEMINI_API_KEY"):
+        Embedder("gemini", "test").vector("orders")
 
 
 def test_hash_unicode_change_has_separate_model_identity():
