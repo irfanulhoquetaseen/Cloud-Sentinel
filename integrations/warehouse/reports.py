@@ -8,6 +8,7 @@ from pathlib import Path
 
 import duckdb
 
+from integrations.warehouse.retention import snapshot_lock
 from shared.store import WAREHOUSE_COLUMNS
 
 QUERIES = {
@@ -27,6 +28,11 @@ def report(root: Path, days: int = 7, now: datetime | None = None) -> dict:
     if days < 1:
         raise ValueError("days must be positive")
     root = Path(root)
+    with snapshot_lock(root):
+        return _report(root, days, now)
+
+
+def _report(root, days, now):
     manifest = json.loads((root / "latest.json").read_text(encoding="utf-8"))
     run_id = manifest["run"]
     if len(run_id) != 32 or any(c not in "0123456789abcdef" for c in run_id):
