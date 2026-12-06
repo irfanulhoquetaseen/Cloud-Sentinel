@@ -17,7 +17,7 @@ export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
 
   const { data: pendingCalls } = useQuery({ queryKey: ['tool-calls', 'pending'], queryFn: () => api.getToolCalls('pending'), refetchInterval: livePoll, enabled: !!health });
   const { data: pendingHeals } = useQuery({ queryKey: ['heal-proposals', 'pending'], queryFn: () => api.getHealProposals('pending'), refetchInterval: livePoll, enabled: !!health });
-  const { data: fleet } = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll, enabled: !!health });
+  const { data: fleet, error: fleetError } = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll, enabled: !!health });
 
   const pendingCount = (pendingCalls?.items?.length || 0) + (pendingHeals?.items?.length || 0);
   const isDemo = health?.mode === 'fake' || health?.mode === 'mock' || import.meta.env.VITE_DEMO === '1';
@@ -48,18 +48,14 @@ export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
 
   return (
     <nav role="navigation" aria-label="Main Navigation" className={`sb ${collapsed ? 'collapsed' : ''}`}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 4px 10px' }}>
-        <img src="/logo.png" alt="CloudSentinel logo" width={42} height={29} style={{ width: 42, height: 'auto', flexShrink: 0, display: 'block' }} />
-        <div className="sb-hide" style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span className="wordmark" aria-label="CloudSentinel">
-              <span className="wm-cloud">Cloud</span>
-              <span className="wm-sentinel">Sentinel</span>
-            </span>
-          </div>
-          <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)', marginTop: 2 }}>v2 · Control tower</div>
-        </div>
-        <button type="button" className="corner-btn sb-hide" aria-label="Collapse sidebar" onClick={() => setCollapsed(true)} style={{ borderRadius: 10 }}>
+      <div className="sb-brand">
+        <img src="/logo.png" alt="CloudSentinel logo" width={42} height={29} />
+        <span className="wordmark sb-hide">
+          <span className="wm-cloud">Cloud</span>
+          <span className="wm-sentinel">Sentinel</span>
+        </span>
+        <span className="sb-brand-caption sb-hide">v2 · Control tower</span>
+        <button type="button" className="corner-btn sb-hide" aria-label="Collapse sidebar" onClick={() => setCollapsed(true)}>
           <Menu size={16} />
         </button>
       </div>
@@ -91,7 +87,7 @@ export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
 
       <div style={{ flex: 1 }} />
 
-      {fleet && <NavLink to="/cost" className="card card-hover sb-hide" {...budgetHint.trigger}
+      {fleet && !fleetError && <NavLink to="/cost" className="card card-hover sb-hide" {...budgetHint.trigger}
         style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-3)' }}>
         <ProgressRing value={budget > 0 ? spend / budget : 0} label="Fleet budget used" />
         <div style={{ minWidth: 0 }}>

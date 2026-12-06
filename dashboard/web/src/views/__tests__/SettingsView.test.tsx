@@ -6,8 +6,7 @@ import { api, ApiError } from '../../api/client';
 import { ToastProvider } from '../../components/Toast';
 import { SettingsView } from '../SettingsView';
 
-function renderSettings(tab = 'judge') {
-  const client = new QueryClient();
+function renderSettings(tab = 'judge', client = new QueryClient()) {
   return render(<QueryClientProvider client={client}>
     <ToastProvider>
       <MemoryRouter initialEntries={[`/settings?tab=${tab}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -76,6 +75,28 @@ describe('settings states', () => {
     expect(await screen.findByText('Test alert failed')).toBeVisible();
     expect(screen.getByText(/Receiver unavailable/)).toBeVisible();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the full receiver URL outside the React Query cache even while saving', async () => {
+    const config = { enabled: true, min_severity: 'warn', webhook_host: 'example.invalid', secret_set: true } as const;
+    vi.spyOn(api, 'getAlertsConfig').mockResolvedValue(config);
+    let finish = () => {};
+    const save = vi.spyOn(api, 'updateAlertsConfig').mockImplementation(() =>
+      new Promise((resolve) => { finish = () => resolve(config); }),
+    );
+    const client = new QueryClient();
+    renderSettings('alerts', client);
+    const url = 'https://example.invalid/synthetic-receiver';
+    const input = await screen.findByLabelText('New webhook URL');
+    fireEvent.change(input, { target: { value: url } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(save).toHaveBeenCalledWith({ enabled: true, min_severity: 'warn', webhook_url: url });
+    expect(client.getMutationCache().getAll()).toHaveLength(0);
+    finish();
+    await screen.findByText('Alert settings saved');
+    expect(input).toHaveValue('');
+    expect(client.getMutationCache().getAll()).toHaveLength(0);
+    expect(JSON.stringify(client.getQueryData(['alerts-config']))).not.toContain(url);
   });
 
   it('disables a second upload and shows a loading skeleton until the upload returns', async () => {

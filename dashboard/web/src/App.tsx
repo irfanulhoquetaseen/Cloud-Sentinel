@@ -2,7 +2,7 @@ import { livePoll, startLiveStream } from './utils/live';
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { api } from './api/client';
+import { api, ApiError } from './api/client';
 import { TopBar } from './components/TopBar';
 import { LeftNav } from './components/LeftNav';
 import { ConnectionBanner } from './components/ConnectionBanner';
@@ -21,7 +21,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchInterval: livePoll,
-      retry: 1,
+      retry: (failures, error) => failures < 1 && !(error instanceof ApiError && error.status === 401),
       refetchOnWindowFocus: false,
     },
   },

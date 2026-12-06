@@ -117,3 +117,49 @@ test('AL-3 opens Settings from Ctrl+K, saves alerts and imports a history file',
   await expect(results).toHaveText(/Line 4.*Invalid fields: created_at/);
   await checkAxe(page);
 });
+
+
+test('reports authentication errors on Fleet, Agent Detail and Settings', async ({ page }) => {
+  let fleetStatus = 401;
+  await page.route('**/v1/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    const status = pathname === '/v1/fleet' ? fleetStatus : ['/v1/agents/beta', '/v1/judge/providers'].includes(pathname) ? 401 : 200;
+    return status === 200 ? route.continue() : route.fulfill({
+      status, json: { detail: status === 401 ? 'missing or wrong X-CS-Token' : 'temporary API failure' },
+    });
+  });
+
+  await page.goto('/fleet');
+  const banner = page.getByRole('alert').filter({ hasText: 'API authentication required' });
+  await expect(banner).toBeVisible();
+  await expect(page.getByText('0 of 0 agents running')).toHaveCount(0);
+  await expect(page.getByTestId('kpi-saved')).toHaveCount(0);
+
+  fleetStatus = 503;
+  const failed = page.waitForResponse((response) => response.url().endsWith('/v1/fleet') && response.status() === 503);
+  await page.getByRole('button', { name: 'Refresh telemetry data' }).click();
+  await failed;
+  await expect(banner).toBeVisible();
+
+  fleetStatus = 200;
+  await page.getByRole('button', { name: 'Refresh telemetry data' }).click();
+  await expect(page.getByRole('table', { name: 'Agents' })).toBeVisible();
+  await expect(banner).toHaveCount(0);
+
+  await page.goto('/agents/beta');
+  await expect(page.getByRole('region', { name: 'Safety Engine Verdict' }).getByRole('alert')).toContainText('401');
+  await page.goto('/settings');
+  await expect(page.getByRole('alert')).toContainText('401');
+});
+
+test('hides previously loaded Fleet data when a secondary request returns 401', async ({ page }) => {
+  await page.goto('/fleet');
+  await expect(page.getByTestId('fleet-agent-grid')).toBeVisible();
+  await page.route('**/v1/metrics?*', (route) => route.fulfill({
+    status: 401, json: { detail: 'missing or wrong X-CS-Token' },
+  }));
+  await page.getByRole('button', { name: 'Refresh telemetry data' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'API authentication required' })).toBeVisible();
+  await expect(page.getByTestId('fleet-agent-grid')).toHaveCount(0);
+  await expect(page.getByTestId('kpi-saved')).toHaveCount(0);
+});

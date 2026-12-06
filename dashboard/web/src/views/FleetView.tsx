@@ -1,9 +1,9 @@
 import { fmtUsd } from '../utils/costView';
-import React, { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { DollarSign, Activity, ShieldAlert, Coins, Cpu, ArrowRight, AlertTriangle, Wallet, Clock } from 'lucide-react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import type { AgentState, AgentView } from '../api/types';
 import { Panel } from '../components/Panel';
 import { MetricHint, metric } from '../components/MetricHint';
@@ -55,18 +55,61 @@ const STATE_COLORS: Record<string, string> = {
   killed: 'var(--chart-red)',
 };
 
-export const FleetView: React.FC = () => {
+function useFleetQueries(minutes: number) {
+  const fleetQ = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll });
+  const roiQ = useQuery({ queryKey: ['roi'], queryFn: api.getRoi, refetchInterval: livePoll });
+  const metricsQ = useQuery({ queryKey: ['metrics', minutes], queryFn: () => api.getMetrics(minutes), placeholderData: keepPreviousData, refetchInterval: livePoll });
+  const callsQ = useQuery({ queryKey: ['tool-calls', 'pending'], queryFn: () => api.getToolCalls('pending'), refetchInterval: livePoll });
+  const healsQ = useQuery({ queryKey: ['heal-proposals', 'pending'], queryFn: () => api.getHealProposals('pending'), refetchInterval: livePoll });
+  return { fleetQ, roiQ, metricsQ, callsQ, healsQ };
+}
+
+export function FleetView() {
+  const [minutes, setMinutes] = useState(5);
+  const [authRequired, setAuthRequired] = useState(false);
+  const queries = useFleetQueries(minutes);
+  const requests = Object.values(queries);
+  const unauthorized = requests.some(({ error }) => error instanceof ApiError && error.status === 401);
+  const recovered = requests.every(({ isSuccess, isPlaceholderData }) => isSuccess && !isPlaceholderData);
+
+  useEffect(() => {
+    if (unauthorized) setAuthRequired(true);
+    else if (recovered) setAuthRequired(false);
+  }, [unauthorized, recovered]);
+
+  const refreshAll = () => requests.forEach((request) => { void request.refetch(); });
+  const blocked = unauthorized || (authRequired && !recovered);
+
+  if (blocked || requests.some(({ isPending }) => isPending)) {
+    return (
+      <>
+        <PageHeader title="Fleet Telemetry Control" actions={
+          <button type="button" className="btn" onClick={refreshAll} aria-label="Refresh telemetry data">Refresh</button>
+        } />
+        {blocked ? (
+          <div className="connection-status connection-lost" role="alert">
+            <strong>API authentication required</strong>
+            <span>Check the API token configured on the dashboard server, then refresh.</span>
+          </div>
+        ) : (
+          <p className="connection-status connection-wait" role="status">Loading fleet telemetry…</p>
+        )}
+      </>
+    );
+  }
+
+  return <FleetTelemetry {...queries} minutes={minutes} setMinutes={setMinutes} refreshAll={refreshAll} />;
+}
+
+function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMinutes, refreshAll }:
+  ReturnType<typeof useFleetQueries> & { minutes: number; setMinutes: (minutes: number) => void; refreshAll: () => void }) {
   const navigate = useNavigate();
   const [filterState, setFilterState] = useState<AgentState | 'all' | 'over'>('all');
   const [byNode, setByNode] = useState(false);
-  const [minutes, setMinutes] = useState(5);
   const [focus, setFocus] = useState<string>('all');
-
-  const fleetQ = useQuery({ queryKey: ['fleet'], queryFn: api.getFleet, refetchInterval: livePoll });
-  const roiQ = useQuery({ queryKey: ['roi'], queryFn: api.getRoi, refetchInterval: livePoll });
-  const { data: metricsData } = useQuery({ queryKey: ['metrics', minutes], queryFn: () => api.getMetrics(minutes), refetchInterval: livePoll });
-  const { data: calls } = useQuery({ queryKey: ['tool-calls', 'pending'], queryFn: () => api.getToolCalls('pending'), refetchInterval: livePoll });
-  const { data: heals } = useQuery({ queryKey: ['heal-proposals', 'pending'], queryFn: () => api.getHealProposals('pending'), refetchInterval: livePoll });
+  const { data: metricsData } = metricsQ;
+  const { data: calls } = callsQ;
+  const { data: heals } = healsQ;
 
   const agents = fleetQ.data?.agents || [];
   const roi = roiQ.data;
@@ -108,10 +151,7 @@ export const FleetView: React.FC = () => {
   const tasksOk = roi?.tasks_succeeded ?? 0;
   const running = agents.filter((a) => a.state !== 'killed' && a.state !== 'paused').length;
 
-  const refreshAll = () => {
-    fleetQ.refetch();
-    roiQ.refetch();
-  };
+  const halted = agents.length - running;
 
   const row = (agent: AgentView) => {
     const ratio = agent.budget_usd > 0 ? agent.spend_usd / agent.budget_usd : 0;
@@ -169,7 +209,7 @@ export const FleetView: React.FC = () => {
         eyebrow={`${greeting()}, operator`}
         title="Fleet Telemetry Control"
         summary={<>
-          <MetricHint detail={metric.savings}>{fmtUsd(totalSaved)} saved</MetricHint> by <MetricHint detail={metric.interventions}>{interventions} interventions</MetricHint>
+          <MetricHint detail={metric.savings}>{fmtUsd(totalSaved)} saved</MetricHint> by <MetricHint detail={metric.interventions}>{interventions} {interventions === 1 ? 'intervention' : 'interventions'}</MetricHint>
           {' · '}<MetricHint detail={metric.fleetSize}>{running} of {agents.length} agents running</MetricHint>
           {' · '}<MetricHint detail={metric.held}>{pending.length} waiting for a human</MetricHint>.
         </>}
@@ -188,7 +228,7 @@ export const FleetView: React.FC = () => {
       <div className="bento" style={{ alignItems: 'start' }}>
         {/* ── left column ── */}
         <div className="col-span-8" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr 1fr 1fr', gap: 'var(--space-4)' }}>
+          <div className="fleet-kpis">
             <HeroCard
               testId="kpi-saved"
               to="/cost"
@@ -199,7 +239,7 @@ export const FleetView: React.FC = () => {
               progress={totalSaved + totalSpend > 0 ? totalSaved / (totalSaved + totalSpend) : 0}
             />
             <KpiCard to="/cost" label="Fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} spark={spendSeries} delta={deltaPct(spendSeries)} goodWhenUp={false} />
-            <KpiCard label="Burn rate" detail={metric.burn} icon={<Activity size={15} />} value={`${fmtUsd(totalBurnRate)}/min`} spark={usdSeries} delta={deltaPct(usdSeries)} goodWhenUp={false} />
+            <KpiCard label="Burn rate" detail={metric.burn} icon={<Activity size={15} />} value={<>{fmtUsd(totalBurnRate)}<wbr /><span className="kpi-unit">/min</span></>} spark={usdSeries} delta={deltaPct(usdSeries)} goodWhenUp={false} />
             <KpiCard
               to="/incidents"
               label="Interventions" detail={metric.interventions}
@@ -336,7 +376,7 @@ export const FleetView: React.FC = () => {
                       <th><MetricHint detail={metric.budget}>Spend / budget</MetricHint></th>
                       <th className="num"><MetricHint detail={metric.loop}>Loop</MetricHint></th>
                       <th><MetricHint detail={metric.state}>State</MetricHint></th>
-                      <th className="num" aria-label="Action" />
+                      <th className="num" scope="col">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -384,8 +424,11 @@ export const FleetView: React.FC = () => {
                 }}>
                 <AlertTriangle size={14} /> {overBudget.length} agent{overBudget.length === 1 ? '' : 's'} over 80% of budget
               </button>
-            ) : (
-              <p className="muted" style={{ fontSize: 12.5, textAlign: 'center', marginTop: 10 }}>Every agent is under 80% of its budget</p>
+            ) : agents.length > 0 && halted === 0 && (
+              <p className="muted fleet-budget-status">Every agent is under 80% of its budget</p>
+            )}
+            {halted > 0 && (
+              <p className="muted fleet-budget-status">{halted} {halted === 1 ? 'agent is' : 'agents are'} halted</p>
             )}
           </section>
 
