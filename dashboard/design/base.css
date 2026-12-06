@@ -1264,6 +1264,7 @@ meter::-moz-meter-bar {
 .benchmark-panel h2 {
   font-size: var(--pitch-body);
 }
+.savings-hero p { color: inherit; }
 .savings-total {
   color: inherit;
   font-size: var(--pitch-savings);

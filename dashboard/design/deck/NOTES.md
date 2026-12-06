@@ -4,7 +4,7 @@
 It’s 3 AM at the fictional ShopBD and Beta is trying to check an order. The upstream API fails and Beta keeps rephrasing the same lookup. Each retry consumes resources while the team sleeps.
 
 ## Why now
-Durable workflows and scheduled agents can keep moving long after an operator signs off. OpenTelemetry GenAI and MCP give teams shared surfaces for telemetry and tool access. An external breaker gives on-call staff a way to contain repeat failures from the control plane.
+Durable workflows and scheduled agents can keep moving long after an operator signs off. OpenTelemetry GenAI and MCP give teams shared surfaces for telemetry and tool access. An external breaker gives on-call staff a way to contain repeat failures from the control plane. The [landscape research](../../../docs/research/landscape.md) records 2026-11-04 as the consultation date for both LangGraph and OpenTelemetry GenAI. The MCP date identifies the spec release.
 
 ## How it works
 We ingest OpenTelemetry spans and evaluate hard limits and semantic loops. A judge handles uncertain cases, the external runtime can pause or stop the agent, and the dashboard lets the operator review and heal it. The recorded evidence connects the decision to the resulting intervention.

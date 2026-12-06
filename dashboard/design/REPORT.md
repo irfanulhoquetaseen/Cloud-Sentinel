@@ -60,9 +60,9 @@ The final screenshots use 1280 × 800 and 1920 × 1080. The pitch artwork mainta
 | [Settings / Judge](13-settings.html) | Read-only provider summary, model availability, and server-side routing guidance. | [Light 1280](shots/round-3/13-settings-light-1280.png) · [Light 1920](shots/round-4/13-settings-light-1920.png) · [Dark 1280](shots/round-3/13-settings-dark-1280.png) · [Dark 1920](shots/round-4/13-settings-dark-1920.png) |
 | [Settings / Alerts](13-settings.html?tab=alerts) | Delivery form, host-only receiver display, test response, and receiver checklist. | [Light 1280](shots/round-3/settings-alerts-light-1280.png) · [Light 1920](shots/round-4/settings-alerts-light-1920.png) · [Dark 1280](shots/round-3/settings-alerts-dark-1280.png) · [Dark 1920](shots/round-4/settings-alerts-dark-1920.png) |
 | [Settings / Memory import](13-settings.html?tab=import) | Drop area, sample CSV, import results, and guidance on duplicates and line errors. | [Light 1280](shots/round-3/settings-memory-import-light-1280.png) · [Light 1920](shots/round-4/settings-memory-import-light-1920.png) · [Dark 1280](shots/round-3/settings-memory-import-dark-1280.png) · [Dark 1920](shots/round-4/settings-memory-import-dark-1920.png) |
-| [Pitch / The problem](20-pitch-problem.html) | The ShopBD order lookup loop, API failure, and 14 attempts in 60 seconds. | [Light 1280](shots/round-4/20-pitch-problem-light-1280.png) · [Light 1920](shots/round-4/20-pitch-problem-light-1920.png) · [Dark 1280](shots/round-4/20-pitch-problem-dark-1280.png) · [Dark 1920](shots/round-4/20-pitch-problem-dark-1920.png) |
+| [Pitch / The problem](20-pitch-problem.html) | The ShopBD order lookup loop and the upstream API failure. | [Light 1280](shots/round-4/20-pitch-problem-light-1280.png) · [Light 1920](shots/round-4/20-pitch-problem-light-1920.png) · [Dark 1280](shots/round-4/20-pitch-problem-dark-1280.png) · [Dark 1920](shots/round-4/20-pitch-problem-dark-1920.png) |
 | [Pitch / Architecture](21-pitch-architecture.html) | Directional telemetry, brain integrations, control API, and the executor’s return path to agents. | [Light 1280](shots/round-4/21-pitch-architecture-light-1280.png) · [Light 1920](shots/round-4/21-pitch-architecture-light-1920.png) · [Dark 1280](shots/round-4/21-pitch-architecture-dark-1280.png) · [Dark 1920](shots/round-4/21-pitch-architecture-dark-1920.png) |
-| [Pitch / The result](22-pitch-result.html) | Synthetic savings and per-action attribution beside the measured timing and scale benchmarks. | [Light 1280](shots/round-4/22-pitch-result-light-1280.png) · [Light 1920](shots/round-4/22-pitch-result-light-1920.png) · [Dark 1280](shots/round-4/22-pitch-result-dark-1280.png) · [Dark 1920](shots/round-4/22-pitch-result-dark-1920.png) |
+| [Pitch / The result](22-pitch-result.html) | Measured ShopBD savings beside the timing and scale benchmarks. | [Light 1280](shots/round-4/22-pitch-result-light-1280.png) · [Light 1920](shots/round-4/22-pitch-result-light-1920.png) · [Dark 1280](shots/round-4/22-pitch-result-dark-1280.png) · [Dark 1920](shots/round-4/22-pitch-result-dark-1920.png) |
 
 ## 5. Quality rounds
 
@@ -83,7 +83,7 @@ The final screenshots use 1280 × 800 and 1920 × 1080. The pitch artwork mainta
 | 4. Anti-slop | Pass | Prototype surfaces are solid with flat actions, hairlines, and functional icons. |
 | 5. Icons | Pass | Lucide glyphs from the existing package. UI icons use 16 or 20 px with 1.5 stroke. Pitch and empty-state icons scale to their roles. |
 | 6. Numeric type | Pass | Telemetry, numeric IDs, scores, times, and costs use tabular JetBrains Mono. |
-| 7. Currency | Pass | Spend below $1 uses four decimals. Estimated savings of $132.12 uses two. |
+| 7. Currency | Pass | The type sample illustrates currency formatting. Pitch results retain the precision reported by the benchmark. |
 | 8. Ground truth | Fail | The strict production rule requires live API data. The brief calls for mock-backed fixtures, and the prototype labels them as such. Measured pitch figures have a separate source. |
 | 9. Spacing | Pass | Component gaps and padding follow the seven-step scale. |
 | 10. Accent | Pass with brief override | Flat violet is the action and focus color. Cyan is reserved for the probation state. |
@@ -170,19 +170,58 @@ Tested the fork's AL-4 integration tree at `840c646` using the real FastAPI brai
 | Judge | The real endpoint showed Fallback as active and listed the provider configuration states. | `settings-judge` |
 | Alert delivery | Saved a loopback receiver via Settings. The receiver accepted an event with a signing header, and the UI showed delivery success. After shutdown, the UI showed the failure toast. Only the receiver host appears in Settings. | `settings-alert-success`, `settings-alert-failure` |
 | Memory import | The sample CSV imported all 20 rows, the second upload skipped all 20 duplicates, and malformed JSONL showed the line 1 error. | `settings-import-imported`, `settings-import-duplicates`, `settings-import-error` |
-| API authentication | With `CS_API_TOKEN` on the backend only, the browser received HTTP 401 and Settings and Fleet showed “missing or wrong X-CS-Token.” With the matching token on the server-side Vite proxy, Fleet returned HTTP 200. | `settings-unauthorized`, `fleet-unauthorized` |
+| API authentication | Settings showed its HTTP 401 detail with authentication enabled. The updated Fleet capture below shows the dedicated banner. The rehearsal also verified HTTP 200 with matching server-side proxy authentication. | `settings-unauthorized`, `fleet-unauthorized` |
 
 The [capture directory](shots/real-backend/) uses `<prefix>-<light|dark>-<1280|1920>.png`. Viewports were 1280×800 and 1920×1080. Runtime credentials, receiver URL and request bodies were kept off the screenshots.
 
 ### Reproduce the core rehearsal
 
 1. From the repository root, choose an unused loopback API port and a temporary database path. Run `CS_API_PORT=18010 LOCAL_DB_PATH="$(mktemp -d)/cloudsentinel.db" CS_MEMORY_ENABLED=true CS_EMBED_PROVIDER=hash JUDGE_PROVIDER=fallback python -m brain --fake --no-auto-rogue` with the SQLite configuration. Start the dashboard in `dashboard/web` with `CS_API_URL=http://127.0.0.1:18010 npm run dev`.
-2. Run `CS_API_URL=http://127.0.0.1:18010 python scripts/demo.py rogue beta paraphrase_loop` from the root. Open `/agents/beta`, check Similar past incidents, then open `/incidents` and review the recorded incident. Open the linked post-mortem when a match exposes a recorded report.
-3. To test C3, use a configured non-fallback judge and keep memory enabled. For the actionable-fix case, use synthetic history with a fix exactly like `Set memory "order_4471" to "cancelled - skip it and move on"`. Confirm the persisted version stays unchanged after “Use this fix,” then verify the new value after Save.
-4. In Settings, check Judge, exercise alert delivery with a local POST receiver and local signing secret, then shut the receiver down and verify the error toast. Upload `dashboard/web/public/examples/incident-history.sample.csv` twice and try invalid JSONL such as a line with an unmatched opening brace.
-5. Restart the API with a throwaway `CS_API_TOKEN` and verify the 401 message when the proxy lacks it. Set the same token in the Vite server process and verify a successful Fleet response and the rendered Fleet page.
+2. Run `CS_API_URL=http://127.0.0.1:18010 python scripts/demo.py rogue beta paraphrase_loop` from the root. Review Beta’s matches on `/agents/beta` and the recorded incident on `/incidents`.
+3. In Settings, check Judge. For alert delivery, use a local POST receiver and a local signing secret. Send a test, shut down the receiver, and send another test to verify the error toast. Upload the sample CSV twice to see import and duplicate results.
+4. To reproduce Fleet’s authentication state, restart the brain with a generated local `CS_API_TOKEN` while the Vite process has no token. Open `/fleet` and check for **API authentication required** with the telemetry hidden. Restart Vite with the matching server-side token and refresh to see the fleet again.
 
-Tamjid owns verdict and authentication contracts. The offline fallback intentionally omits C3 and direct browser requests to a protected API require a server-side proxy that attaches the token. Fojle owns demo history and alert delivery. Seeded natural-language fixes provide context, while the editor accepts unambiguous one-key assignments. No frontend defect requiring a runtime change was observed in this matrix.
+### Rehearse Seen before and Use this fix
+
+Use a separate local run with fake agents, a fresh SQLite database and the [local judge fixture](fixtures/local-judge.py). From the repository root, run these in separate terminals with the project dependencies installed.
+
+```sh
+python dashboard/design/fixtures/local-judge.py
+```
+
+```sh
+CS_API_HOST=127.0.0.1 CS_API_PORT=18113 CS_API_TOKEN= SUPABASE_URL= \
+  LOCAL_DB_PATH="$(mktemp -d)/cloudsentinel.db" CS_MEMORY_ENABLED=true \
+  CS_EMBED_PROVIDER=hash CS_BASELINE_ENABLED=false JUDGE_PROVIDER=openai_compat \
+  OPENAI_COMPAT_BASE_URL=http://127.0.0.1:18111/v1 \
+  OPENAI_COMPAT_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe())')" \
+  OPENAI_COMPAT_MODEL=local-rehearsal python -m brain --fake --no-auto-rogue
+```
+
+```sh
+cd dashboard/web
+CS_API_URL=http://127.0.0.1:18113 npm run dev -- --host 127.0.0.1
+```
+
+1. In **Settings → Memory import**, upload [structured-fix.csv](fixtures/structured-fix.csv) before triggering Beta. Expect one imported row. It uses the `infinite_loop` pattern and the exact fix `Set memory "order_4471" to "cancelled - skip it and move on"`.
+2. From the repo root run `CS_API_URL=http://127.0.0.1:18113 python scripts/demo.py rogue beta paraphrase_loop`. Open `/agents/beta` and wait for Beta to pause. **Seen before** uses the matches captured in the judge’s verdict. The fixture supplies a deterministic verdict through the real OpenAI-compatible adapter, and the brain adds the retrieved matches. The fallback judge omits those verdict matches even when the separate Similar past incidents panel has results.
+3. Click **Use this fix**. The JSON editor should show the new `order_4471` value while the persisted revision is still unchanged. A supported single-key assignment enables the button. Seeded fixes written as general prose stay informational. Click **Save Memory Changes** to persist the next revision. Resume separately to continue the rehearsal.
+4. On `/incidents`, pick Beta and scrub to the verdict to see the same callout. A prior match opens a post-mortem only when the API supplies a `postmortem_url` for an archived incident. CSV imports have no report URL. To seed an archive locally, request `/v1/incidents/<alert-id>/postmortem` using the Beta alert ID from `/v1/alerts`, then give the memory worker time to index it. After saving the first fix and resuming Beta, wait more than 60 seconds after the last incident event before triggering the same synthetic loop again. Open a fresh `/agents/beta` tab after the new alert. In **Similar past incidents**, select the match for the earlier report and press Escape to close its dialog.
+
+### Final dashboard evidence · 2026-12-06
+
+All captures below use the real local FastAPI backend and simulated agents. Each set uses light and dark viewports at 1280×800 and 1920×1080. The populated Fleet captures include the full page so the telemetry table is visible.
+
+| Scenario | Verification | Gallery prefix |
+| --- | --- | --- |
+| Fleet 401 | Authentication banner visible and metric cards absent. | [`fleet-unauthorized`](shots/real-backend/fleet-unauthorized-light-1280.png) |
+| Populated Fleet | Four viewport/theme axe checks passed. KPI link names start with their labels, the Action column has a header, and the burn-rate unit fits. The expanded sidebar shows the wordmark above the collapse button. | [`fleet-populated`](shots/real-backend/fleet-populated-light-1280.png) |
+| Collapsed sidebar | Collapse and expand worked in all four populated Fleet checks. | [`fleet-sidebar-collapsed`](shots/real-backend/fleet-sidebar-collapsed-light-1280.png) |
+| Malformed CSV | Upload [broken-history.csv](fixtures/broken-history.csv) in **Settings → Memory import**. The real API reports zero imported, zero skipped and errors on lines 2, 3 and 4. | [`settings-import-broken-csv`](shots/real-backend/settings-import-broken-csv-light-1280.png) |
+
+The dashboard run passed 137 Vitest tests, 33 Playwright tests, TypeScript and the production build. The full local Python run encountered two unrelated checks in the scale benchmark and Docker freezer. Check the PR’s CI results for the merge gate.
+
+Run `npx vitest run`, `npx tsc --noEmit -p .`, `npm run build` and `npm run e2e` from `dashboard/web`. The Playwright suite expects the local mock API described in [the dashboard README](../web/README.md). To run the same four populated Fleet checks on the real API, start Vite against the local fake-mode brain and point `PLAYWRIGHT_BASE_URL` to that Vite process, then run `npx playwright test a11y.spec.ts --grep 'populated Fleet'`. Run `python -m pytest -q` from the repo root.
 
 ## 12. Long-term care
 

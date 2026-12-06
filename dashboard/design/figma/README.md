@@ -17,7 +17,7 @@ Create a Figma design file titled **CloudSentinel – Final** with these pages.
 | Screens | [Settings](../13-settings.html) | Judge, Alerts and Memory import, each in ready, empty and error |
 | Pitch frames | [Problem](../20-pitch-problem.html), [Architecture](../21-pitch-architecture.html), [Result](../22-pitch-result.html) | All three hero frames |
 
-The [variant exports](exports/) use names of the form `screen-state-theme-1920.png`. Ready frames and pitch frames also have a [complete screenshot index](../REPORT.md#4-pages). Replace imported page controls with named components where editability matters, then group evidence, controls and state examples into labeled frames.
+The [40 screen variant exports](exports/) use names of the form `screen-state-theme-1920.png`. For the Design system and Pitch frames pages, use the [screenshot index](../REPORT.md#4-pages) to find the 1920 px exports of Foundations, Components, Problem, Architecture and Result in both themes. Replace imported page controls with named components where editability matters, then group evidence, controls and state examples into labeled frames.
 
 ## Build the shared styles and components
 
