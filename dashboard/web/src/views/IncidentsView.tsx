@@ -157,8 +157,8 @@ export const IncidentsView: React.FC = () => {
       <PageHeader
         title="Incident Replay & Interventions Timeline"
         summary={<>
-          <MetricHint detail={metric.incidents}>{baseIncidents.length} incidents</MetricHint>
-          {' · '}<MetricHint detail={metric.interventions}>{actions.length} interventions logged</MetricHint>
+          <MetricHint detail={metric.incidents}>{baseIncidents.length} {baseIncidents.length === 1 ? 'incident' : 'incidents'}</MetricHint>
+          {' · '}<MetricHint detail={metric.interventions}>{actions.length} {actions.length === 1 ? 'intervention' : 'interventions'} logged</MetricHint>
           {' · Scrub any incident to see the agent’s state at that moment.'}
         </>}
       />

@@ -82,15 +82,9 @@ function AlertForm({ config }: { config: AlertsConfigView }) {
   const enabled = draft.enabled ?? config.enabled;
   const severity = draft.min_severity ?? config.min_severity;
   const url = draft.webhook_url ?? '';
-  const save = useMutation({
-    mutationFn: (changes: UpdateAlertsConfig) => api.updateAlertsConfig(changes),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['alerts-config'], updated);
-      setDraft({});
-      toast.success('Alert settings saved', 'Changes apply to the running brain.');
-    },
-    onError: () => toast.error('Couldn’t save alert settings', 'Review the API detail and retry.'),
-  });
+  const saving = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<Error | null>(null);
   const send = useMutation({
     mutationFn: () => api.testAlert(),
     onSuccess: (result) => {
@@ -99,12 +93,28 @@ function AlertForm({ config }: { config: AlertsConfigView }) {
     },
     onError: () => toast.error('Test alert failed', 'Review the API detail and retry.'),
   });
-  const busy = save.isPending || send.isPending;
+  const busy = isSaving || send.isPending;
 
-  function saveConfig() {
+  async function saveConfig() {
+    if (saving.current || send.isPending) return;
+    saving.current = true;
+    setIsSaving(true);
+    setSaveError(null);
     const changes: UpdateAlertsConfig = { enabled, min_severity: severity };
     if (url.trim()) changes.webhook_url = url.trim();
-    save.mutate(changes);
+    try {
+      // Keep the receiver URL out of React Query's cached mutation variables.
+      const updated = await api.updateAlertsConfig(changes);
+      queryClient.setQueryData(['alerts-config'], updated);
+      setDraft({});
+      toast.success('Alert settings saved', 'Changes apply to the running brain.');
+    } catch (error) {
+      setSaveError(error instanceof Error ? error : new Error("Alert settings request failed."));
+      toast.error('Couldn’t save alert settings', 'Review the API detail and retry.');
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -134,13 +144,13 @@ function AlertForm({ config }: { config: AlertsConfigView }) {
             </select>
           </label>
           <div className="fr-actions">
-            <button type="submit" className="fr-button fr-primary">{save.isPending ? 'Saving…' : 'Save settings'}</button>
+            <button type="submit" className="fr-button fr-primary">{isSaving ? 'Saving…' : 'Save settings'}</button>
             <button type="button" className="fr-button" onClick={() => send.mutate()}>{send.isPending ? 'Sending…' : 'Send test alert'}</button>
           </div>
         </fieldset>
       </form>
-      {save.error && <FinalRoundError title="Couldn’t save alert settings" method="PUT" path={settingsPaths.alerts}
-        error={save.error} onRetry={busy ? undefined : saveConfig} />}
+      {saveError != null && <FinalRoundError title="Couldn’t save alert settings" method="PUT" path={settingsPaths.alerts}
+        error={saveError} onRetry={busy ? undefined : saveConfig} />}
       {send.error && <FinalRoundError title="Couldn’t send a test alert" method="POST" path={settingsPaths.testAlert}
         error={send.error} onRetry={busy ? undefined : () => send.mutate()} />}
     </div>

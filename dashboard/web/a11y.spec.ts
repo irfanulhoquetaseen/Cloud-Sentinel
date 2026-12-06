@@ -18,3 +18,40 @@ for (const route of routes) {
     });
   }
 }
+
+
+for (const theme of ['light', 'dark']) {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
+    test(`populated Fleet accessibility and layout at ${viewport.width} in ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.addInitScript((value) => localStorage.setItem('cloudsentinel-theme', value), theme);
+      await page.goto('/fleet');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const table = page.getByRole('table', { name: 'Agents' });
+      await expect(table.getByTestId('agent-card-beta')).toBeVisible();
+      await expect(table.getByRole('columnheader', { name: 'Action' })).toBeVisible();
+      for (const label of ['Total $ saved', 'Fleet spend', 'Interventions']) {
+        await expect(page.getByRole('link').filter({ hasText: label })).toHaveAccessibleName(
+          new RegExp(`^${label.replace('$', '\\$')}`),
+        );
+      }
+      const unit = page.getByRole('region', { name: 'Burn rate' }).locator('.kpi-unit');
+      await expect(unit).toHaveText('/min');
+      expect(await unit.evaluate((element) => {
+        const card = element.closest('.card')!.getBoundingClientRect();
+        const value = element.getBoundingClientRect();
+        return value.left >= card.left && value.right <= card.right && value.bottom <= card.bottom;
+      })).toBe(true);
+
+      const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
+      const wordmark = await page.locator('.sb .wordmark').boundingBox();
+      const toggle = await collapse.boundingBox();
+      expect(wordmark!.y + wordmark!.height).toBeLessThanOrEqual(toggle!.y);
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target }) => target) }))).toEqual([]);
+      await collapse.click();
+      await page.getByRole('button', { name: 'Expand sidebar' }).click();
+      await expect(collapse).toBeVisible();
+    });
+  }
+}

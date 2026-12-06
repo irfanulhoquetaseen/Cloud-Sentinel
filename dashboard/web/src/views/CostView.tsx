@@ -234,7 +234,7 @@ export const CostView: React.FC = () => {
                 label="Total value saved" detail={metric.savings}
                 icon={<DollarSign size={15} />}
                 value={fmtUsd(savedShown)}
-                foot={`${fmtRoi(roiX)} ROI on ${fmtUsd(totalSpend)} of spend · ${data.interventions} interventions`}
+                foot={`${fmtRoi(roiX)} ROI on ${fmtUsd(totalSpend)} of spend · ${data.interventions} ${data.interventions === 1 ? 'intervention' : 'interventions'}`}
                 progress={totalSaved + totalSpend > 0 ? totalSaved / (totalSaved + totalSpend) : 0}
               />
               <KpiCard label="Total fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} foot={<span className="muted" style={{ fontSize: 'var(--type-micro-size)' }}>{agentRows.length} agents billed</span>} />

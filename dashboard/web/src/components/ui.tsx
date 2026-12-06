@@ -11,11 +11,11 @@ const Wrap: React.FC<{ to?: string; label: string; detail: string; className?: s
   to, label, detail, className, testId, style, children,
 }) => {
   const { trigger, tooltip } = useMetricTooltip(detail);
-  const props = { ...trigger, 'aria-label': label, 'data-testid': testId, className, style };
+  const props = { ...trigger, 'data-testid': testId, className, style };
   return to ? (
     <Link to={to} {...props}>{children}{tooltip}</Link>
   ) : (
-    <section {...props} tabIndex={0}>{children}{tooltip}</section>
+    <section {...props} aria-label={label} tabIndex={0}>{children}{tooltip}</section>
   );
 };
 

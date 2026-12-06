@@ -127,6 +127,9 @@ const createWrapper = () => {
 describe('FleetView (src/views/FleetView.tsx)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(api, 'getMetrics').mockResolvedValue({ metrics: [] });
+    vi.spyOn(api, 'getToolCalls').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'getHealProposals').mockResolvedValue({ items: [] });
   });
 
   describe('sortFleetAgents unit logic', () => {
@@ -154,7 +157,7 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
       await waitFor(() => {
         expect(screen.getByText('$142.50')).toBeInTheDocument();
       });
-      expect(screen.getByRole('link', { name: 'Fleet spend' })).toHaveTextContent('$1.17');
+      expect(screen.getByRole('link', { name: /^Fleet spend/ })).toHaveTextContent('$1.17');
 
       // Check agent cards
       expect(screen.getByText('alpha')).toBeInTheDocument();
@@ -197,6 +200,28 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
         screen.getByText('No agents yet: start one with python -m brain --fake')
       ).toBeInTheDocument();
     });
+
+    it.each([[0, '0 interventions'], [1, '1 intervention'], [2, '2 interventions']])(
+      'formats %i interventions in the fleet summary', async (count, copy) => {
+        vi.spyOn(api, 'getFleet').mockResolvedValue({ agents: [mockAgents[0]] });
+        vi.spyOn(api, 'getRoi').mockResolvedValue({ ...mockRoi, interventions: count });
+        render(<FleetView />, { wrapper: createWrapper() });
+        expect(await screen.findByText(copy, { exact: true, selector: '.page-summary span' })).toBeVisible();
+        expect(screen.getByText('Every agent is under 80% of its budget')).toBeVisible();
+      },
+    );
+
+    it.each([[1, '1 agent is halted'], [2, '2 agents are halted']])(
+      'reports %i halted agents separately from spend', async (count, copy) => {
+        vi.spyOn(api, 'getFleet').mockResolvedValue({
+          agents: mockAgents.slice(1, count + 1).map((agent) => ({ ...agent, spend_usd: 0 })),
+        });
+        vi.spyOn(api, 'getRoi').mockResolvedValue(mockRoi);
+        render(<FleetView />, { wrapper: createWrapper() });
+        expect(await screen.findByText(copy)).toBeVisible();
+        expect(screen.queryByText('Every agent is under 80% of its budget')).not.toBeInTheDocument();
+      },
+    );
 
     it('renders error state with retry button when query fails', async () => {
       vi.spyOn(api, 'getFleet').mockRejectedValue(
