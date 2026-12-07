@@ -24,6 +24,7 @@ export function ConnectionBanner({ health, children }: { health: UseQueryResult<
   if (health.isPending || waking) {
     return (
       <div className="connection-status connection-wait" role="status">
+        <span className="brand-symbol" aria-hidden="true" />
         {waking ? 'Waking up the demo server (up to ~1 min)…' : 'Connecting to the API…'}
       </div>
     );

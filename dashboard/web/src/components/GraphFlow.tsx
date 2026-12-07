@@ -106,7 +106,7 @@ export const GraphFlow: React.FC<GraphFlowProps> = ({ feed, paused }) => {
             fontWeight: 600,
             color: 'var(--color-text-primary)',
             background: 'var(--color-surface)',
-            border: `2px solid ${isLast ? 'var(--chart-indigo)' : 'var(--color-border)'}`,
+            border: `2px solid ${isLast ? 'var(--chart-strong)' : 'var(--color-border)'}`,
             borderRadius: 'var(--radius-md)',
             padding: 'var(--space-2) var(--space-3)',
             width: 'auto',

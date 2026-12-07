@@ -52,7 +52,7 @@ const cardStyle = (selected: boolean): React.CSSProperties => ({
   backgroundColor: 'var(--color-surface)',
   borderLeft: `3px solid ${selected ? 'var(--color-accent)' : 'transparent'}`,
   boxShadow: selected ? 'inset 0 0 0 1px var(--color-border-accent), var(--shadow-card)' : 'var(--ring)',
-  borderRadius: 16,
+  borderRadius: 'var(--radius-md)',
   padding: '16px 18px',
   transition: 'box-shadow 160ms ease, border-color 160ms ease',
   display: 'flex',

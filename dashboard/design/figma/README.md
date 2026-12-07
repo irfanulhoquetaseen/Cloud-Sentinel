@@ -1,6 +1,19 @@
 # CloudSentinel – Final · Figma handoff
 
-The coded prototype and PNGs are ready for import. Alif owns the Figma file and sharing settings. Add the verified view-only URL here after completing the review below.
+The updated monochrome prototype and PNGs are ready for import. Alif owns the Figma file and sharing settings. Add the verified view-only URL here after completing the review below.
+
+## Review without a Figma account
+
+The public repository holds the current screenshots and the original PNGs for import.
+
+| Area | Review files |
+| --- | --- |
+| Fleet and Fleet Graph at 1280 px | [Fleet light](../shots/real-backend/fleet-populated-light-1280.png) · [Fleet dark](../shots/real-backend/fleet-populated-dark-1280.png) · [Graph light](../shots/real-backend/fleet-graph-light-1280.png) · [Graph dark](../shots/real-backend/fleet-graph-dark-1280.png) |
+| Fleet and Fleet Graph at 1920 px | [Fleet light](../shots/real-backend/fleet-populated-light-1920.png) · [Fleet dark](../shots/real-backend/fleet-populated-dark-1920.png) · [Graph light](../shots/real-backend/fleet-graph-light-1920.png) · [Graph dark](../shots/real-backend/fleet-graph-dark-1920.png) |
+| Design system | [Foundations](../shots/round-3/01-foundations-light-1920.png) · [Components](../shots/round-3/02-components-light-1920.png) |
+| Screen variants | [All 40 PNGs](exports/) |
+| Pitch | [Deck](../deck/) · [Opening title](../video-v2/01-title.png) |
+
 
 ## Import the frames
 
@@ -21,9 +34,9 @@ The [40 screen variant exports](exports/) use names of the form `screen-state-th
 
 ## Build the shared styles and components
 
-Create Light and Dark via Figma color variable modes. Copy the exact Canvas, Sidebar, Surface, Raised, Primary, Secondary, Muted, Hairline, Outline, Action, Action Hover and Action Text values from the [design report palette](../REPORT.md#3-design-decisions) and [tokens.css](../tokens.css). Add separate text and fill variables for **Healthy**, **Suspicious**, **Paused**, **Probation** and **Killed**, plus the distinct destructive-action colors from the token file.
+Create Light and Dark via Figma color variable modes. Copy the exact Canvas, Sidebar, Surface, Raised, Primary, Secondary, Muted, Hairline, Outline, Action, Action Hover and Action Text values from the [prototype tokens](../tokens.css) and the [app design rules](../../DESIGN.md). Bind healthy to green, suspicious and probation to amber, paused and killed to red, and unknown to the muted grey token. Keep separate text and fill variables for each interactive state.
 
-Use Urbanist for interface typography at 12, 14, 16, 20 and 28 px, matching weights and line heights to the [Foundations page](../01-foundations.html) and [base stylesheet](../base.css). Use JetBrains Mono for IDs, costs, timestamps and telemetry. Use spacing tokens 4, 8, 12, 16, 24, 32 and 48 px, with 4 px control radii and 8 px panel radii. Make the badge a five-state component. Build button, panel/card, table row, toast and agent-node components from [Components](../02-components.html), and bind typography and colors before creating instances.
+Use Geist for interface typography at 12, 14, 16, 20 and 28 px, matching weights and line heights to the [Foundations page](../01-foundations.html) and [base stylesheet](../base.css). Use Geist Mono for IDs, costs, timestamps and telemetry. Use spacing tokens 4, 8, 12, 16, 24, 32 and 48 px, with 6 px control radii and 8 px panel radii. Make the badge a five-state component. Build button, panel/card, table row, toast and agent-node components from [Components](../02-components.html), and bind typography and colors before creating instances.
 
 ## Verify and share
 

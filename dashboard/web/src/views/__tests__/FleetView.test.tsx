@@ -144,9 +144,9 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
   });
 
   describe('Component rendering & interactions', () => {
-    it('renders Bento KPI strip and sorted agent cards', async () => {
+    it('uses live fleet spend and hides a cost that rounds to zero', async () => {
       vi.spyOn(api, 'getFleet').mockResolvedValue({ agents: mockAgents } as FleetResponse);
-      vi.spyOn(api, 'getRoi').mockResolvedValue(mockRoi);
+      vi.spyOn(api, 'getRoi').mockResolvedValue({ ...mockRoi, total_spend_usd: 99, cost_per_successful_task_usd: 0.001 });
 
       render(<FleetView />, { wrapper: createWrapper() });
 
@@ -155,9 +155,16 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
 
       // Check Bento KPI metrics
       await waitFor(() => {
-        expect(screen.getByText('$142.50')).toBeInTheDocument();
+        expect(screen.getByTestId('kpi-saved')).toHaveTextContent('$142.50');
       });
-      expect(screen.getByRole('link', { name: /^Fleet spend/ })).toHaveTextContent('$1.17');
+      expect(screen.getByRole('link', { name: /^Spend/ })).toHaveTextContent('$1.17');
+      expect(screen.getByRole('region', { name: 'Budget' })).toHaveTextContent('$1.17');
+      expect(screen.queryByText('Cost per success')).not.toBeInTheDocument();
+
+      const breaker = screen.getByRole('region', { name: 'Breaker status' });
+      expect(breaker.querySelector('li')).toHaveTextContent('GAMMA');
+      expect(breaker.compareDocumentPosition(screen.getByTestId('kpi-saved')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Review beta' })).toHaveAttribute('href', '/agents/beta');
 
       // Check agent cards
       expect(screen.getByText('alpha')).toBeInTheDocument();
@@ -206,12 +213,12 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
         vi.spyOn(api, 'getFleet').mockResolvedValue({ agents: [mockAgents[0]] });
         vi.spyOn(api, 'getRoi').mockResolvedValue({ ...mockRoi, interventions: count });
         render(<FleetView />, { wrapper: createWrapper() });
-        expect(await screen.findByText(copy, { exact: true, selector: '.page-summary span' })).toBeVisible();
+        await waitFor(() => expect(document.querySelector('.page-summary')).toHaveTextContent(copy));
         expect(screen.getByText('Every agent is under 80% of its budget')).toBeVisible();
       },
     );
 
-    it.each([[1, '1 agent is halted'], [2, '2 agents are halted']])(
+    it.each([[1, '1 agent halted'], [2, '2 agents halted']])(
       'reports %i halted agents separately from spend', async (count, copy) => {
         vi.spyOn(api, 'getFleet').mockResolvedValue({
           agents: mockAgents.slice(1, count + 1).map((agent) => ({ ...agent, spend_usd: 0 })),

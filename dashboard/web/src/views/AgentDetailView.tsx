@@ -606,7 +606,7 @@ export const AgentDetailView: React.FC = () => {
               padding: 'var(--space-2) var(--space-3)',
               borderRadius: 'var(--radius-sm)',
               backgroundColor: 'var(--color-surface-elevated)',
-              color: 'var(--color-telemetry-cyan)',
+              color: 'var(--color-telemetry-secondary)',
               border: '1px solid var(--color-border-accent)',
               fontSize: 'var(--type-micro-size)',
               fontFamily: 'var(--font-mono)',
@@ -699,7 +699,7 @@ export const AgentDetailView: React.FC = () => {
                           fontFamily: 'var(--font-mono)',
                           fontSize: 'var(--type-body-size)',
                           fontWeight: 700,
-                          color: 'var(--color-telemetry-cyan)',
+                          color: 'var(--color-telemetry-secondary)',
                         }}
                       >
                         {(latestVerdict.confidence * 100).toFixed(1)}%
@@ -769,7 +769,7 @@ export const AgentDetailView: React.FC = () => {
                           display: 'flex',
                           alignItems: 'center',
                           gap: '6px',
-                          color: 'var(--color-telemetry-cyan)',
+                          color: 'var(--color-telemetry-secondary)',
                           fontFamily: 'var(--font-mono)',
                           fontSize: 'var(--type-micro-size)',
                           fontWeight: 700,
@@ -903,7 +903,7 @@ export const AgentDetailView: React.FC = () => {
                                   ? 'var(--color-state-killed)'
                                   : call.decision === 'rewrite'
                                   ? 'var(--color-state-suspicious)'
-                                  : 'var(--color-telemetry-cyan)',
+                                  : 'var(--color-telemetry-secondary)',
                             }}
                           >
                             {call.decision.toUpperCase()}
@@ -1032,7 +1032,7 @@ export const AgentDetailView: React.FC = () => {
                               padding: '4px 10px',
                               borderRadius: 'var(--radius-sm)',
                               backgroundColor: 'var(--color-surface-elevated)',
-                              color: 'var(--color-telemetry-cyan)',
+                              color: 'var(--color-telemetry-secondary)',
                               border: '1px solid var(--color-border-accent)',
                               fontSize: 'var(--type-micro-size)',
                               fontWeight: 600,
@@ -1120,7 +1120,7 @@ export const AgentDetailView: React.FC = () => {
                         <td className="tabular-nums" style={{ padding: 'var(--space-2) var(--space-3)', color: 'var(--color-text-secondary)' }}>
                           {span.duration_ms ? `${span.duration_ms.toFixed(1)} ms` : '—'}
                         </td>
-                        <td className="tabular-nums" style={{ padding: 'var(--space-2) var(--space-3)', color: 'var(--color-telemetry-cyan)' }}>
+                        <td className="tabular-nums" style={{ padding: 'var(--space-2) var(--space-3)', color: 'var(--color-telemetry-secondary)' }}>
                           {fmtUsd(span.cost_usd)}
                         </td>
                         <td
@@ -1190,7 +1190,7 @@ export const AgentDetailView: React.FC = () => {
                       color: agent.usd_per_min > 0.1 ? 'var(--color-state-suspicious)' : 'var(--color-text-primary)',
                     }}
                   >
-                    {fmtUsd(agent.usd_per_min)}/min
+                    {fmtUsd(agent.usd_per_min, 'rate')}/min
                   </div>
                 </div>
 
@@ -1235,7 +1235,7 @@ export const AgentDetailView: React.FC = () => {
           {/* Working Memory Editor with Validation, Diff, and Conflict Handling */}
           <Panel
             title={`Working Memory Editor (v${agentData?.memory?.version ?? 1})`}
-            icon={<Database size={18} color="var(--color-telemetry-cyan)" />}
+            icon={<Database size={18} color="var(--color-telemetry-secondary)" />}
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               {/* 409 Conflict Banner */}
@@ -1294,7 +1294,7 @@ export const AgentDetailView: React.FC = () => {
                         padding: '4px 10px',
                         borderRadius: 'var(--radius-sm)',
                         backgroundColor: 'var(--color-state-killed)',
-                        color: '#fff',
+                        color: 'var(--color-on-error)',
                         border: 'none',
                         fontSize: 'var(--type-micro-size)',
                         fontFamily: 'var(--font-mono)',
@@ -1435,7 +1435,7 @@ export const AgentDetailView: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontWeight: 700, color: 'var(--color-telemetry-cyan)' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--color-telemetry-secondary)' }}>
                         v{item.version}
                       </span>
                       <span style={{ color: 'var(--color-text-muted)' }}>
@@ -1483,7 +1483,7 @@ export const AgentDetailView: React.FC = () => {
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: 'rgba(25, 18, 34, 0.38)',
+            backgroundColor: 'var(--color-veil)',
             zIndex: 99999,
             display: 'flex',
             alignItems: 'center',
@@ -1516,7 +1516,7 @@ export const AgentDetailView: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                <Edit3 size={18} color="var(--color-telemetry-cyan)" />
+                <Edit3 size={18} color="var(--color-telemetry-secondary)" />
                 <h2
                   style={{
                     fontSize: 'var(--type-body-size)',

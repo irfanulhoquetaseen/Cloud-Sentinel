@@ -1641,3 +1641,12 @@ meter::-moz-meter-bar {
     padding-top: var(--s4);
   }
 }
+
+.brand-mark .breaker-mark {
+  display: block;
+  width: 65%;
+  height: 65%;
+  background: url(assets/brand/mark.svg) center / contain no-repeat;
+}
+.brand-mark { background: transparent; }
+[data-theme="dark"] .brand-mark .breaker-mark { background-image: url(assets/brand/mark-dark.svg); }

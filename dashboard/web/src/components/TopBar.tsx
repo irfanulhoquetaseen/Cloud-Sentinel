@@ -77,13 +77,13 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
     inputRef.current?.blur();
   };
 
-  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const healthTone = !health ? 'var(--color-text-muted)'
     : health.ok === false ? 'var(--color-state-killed)' : 'var(--color-state-healthy)';
 
   return (
     <header className="command-bar-shell" style={{ position: 'sticky', top: 0, zIndex: 15, display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-4) var(--space-6) var(--space-2)', background: 'var(--color-header-glass)' }}>
-      <div style={{ position: 'relative', width: 'min(420px, 40vw)' }}>
+      <div className="command-bar-search">
         <Search size={16} color="var(--color-text-muted)" style={{ position: 'absolute', left: 14, top: 12 }} />
         <input
           ref={inputRef}
@@ -123,7 +123,7 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
                 aria-selected={i === active}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => go(r.to)}
-                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 10px', borderRadius: 10, background: i === active ? 'var(--color-fill)' : 'transparent', fontSize: 13.5, fontWeight: 600, textAlign: 'left' }}
+                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 10px', borderRadius: 'var(--radius-md)', background: i === active ? 'var(--color-fill)' : 'transparent', fontSize: 13.5, fontWeight: 600, textAlign: 'left' }}
               >
                 {r.label}
                 <span className="muted" style={{ fontSize: 12 }}>{r.kind === 'agent' ? 'Agent' : 'Page'}</span>
@@ -133,23 +133,23 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
         )}
       </div>
 
-      <div style={{ flex: 1 }} />
+      <div className="command-bar-spacer" />
 
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+      <span className="command-bar-meta" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
         <span className="pulse-dot" style={{ width: 7, height: 7, borderRadius: '50%', background: healthTone, color: healthTone }} />
-        <span>{today}</span>
+        <span data-testid="command-bar-date">{today}</span>
       </span>
       {health && (
-        <span className="chip" style={{ background: 'var(--color-surface)', boxShadow: 'var(--ring)', color: 'var(--color-text-secondary)' }} title="Brain mode and judge">
+        <span className="chip command-bar-meta" style={{ background: 'var(--color-surface)', boxShadow: 'var(--ring)', color: 'var(--color-text-secondary)' }} title="Brain mode and judge">
           {health.mode} · judge {health.judge}
         </span>
       )}
 
       <ThemeToggle />
-      <Link to="/approvals" aria-label={`Approvals: ${pending} waiting`} className="corner-btn" style={{ width: 42, height: 42, borderRadius: 13, background: 'var(--color-surface)', boxShadow: 'var(--ring)', position: 'relative' }}>
+      <Link to="/approvals" aria-label={`Approvals: ${pending} waiting`} className="corner-btn" style={{ width: 42, height: 42, borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', boxShadow: 'var(--ring)', position: 'relative' }}>
         <Bell size={17} />
         {pending > 0 && (
-          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: 'var(--color-accent)', color: 'var(--color-action-ink)', fontSize: 10.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--color-canvas)' }}>
+          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 'var(--radius-md)', background: 'var(--color-accent)', color: 'var(--color-action-ink)', fontSize: 10.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--color-canvas)' }}>
             {pending}
           </span>
         )}
@@ -161,7 +161,7 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, height: 42, padding: '0 12px 0 6px', borderRadius: 14, background: 'var(--color-surface)', boxShadow: 'var(--ring)', textAlign: 'left' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 10, height: 42, padding: '0 12px 0 6px', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', boxShadow: 'var(--ring)', textAlign: 'left' }}
         >
           <span className="avatar" aria-hidden="true">OP</span>
           <span style={{ lineHeight: 1.15 }}>

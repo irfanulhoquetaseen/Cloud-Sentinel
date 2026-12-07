@@ -185,8 +185,8 @@ export const DemoPanel: React.FC<Props> = ({ open, onClose }) => {
         </div>
       </div>
 
-      <div style={{ height: 4, borderRadius: 2, background: 'var(--color-fill)', overflow: 'hidden' }}>
-        <div className="meter-fill" style={{ height: '100%', width: `${(doneCount / DEMO_STEPS.length) * 100}%`, background: 'var(--accent-gradient)' }} />
+      <div style={{ height: 4, borderRadius: 'var(--radius-indicator)', background: 'var(--color-fill)', overflow: 'hidden' }}>
+        <div className="meter-fill" style={{ height: '100%', width: `${(doneCount / DEMO_STEPS.length) * 100}%`, background: 'var(--color-action)' }} />
       </div>
 
       {!minimized && (<>
@@ -206,7 +206,7 @@ export const DemoPanel: React.FC<Props> = ({ open, onClose }) => {
                 gap: 10,
                 alignItems: 'start',
                 padding: '8px 10px',
-                borderRadius: 12,
+                borderRadius: 'var(--radius-md)',
                 background: s.status === 'running' ? 'var(--color-action-wash)' : 'transparent',
               }}
             >
@@ -239,7 +239,7 @@ export const DemoPanel: React.FC<Props> = ({ open, onClose }) => {
           style={{
             fontSize: 12.5,
             padding: '8px 12px',
-            borderRadius: 10,
+            borderRadius: 'var(--radius-md)',
             background: note.tone === 'ok' ? 'var(--color-state-healthy-bg)' : 'var(--color-state-killed-bg)',
             color: note.tone === 'ok' ? 'var(--color-state-healthy)' : 'var(--color-state-killed)',
           }}

@@ -30,7 +30,27 @@ for (const theme of ['light', 'dark']) {
       const table = page.getByRole('table', { name: 'Agents' });
       await expect(table.getByTestId('agent-card-beta')).toBeVisible();
       await expect(table.getByRole('columnheader', { name: 'Action' })).toBeVisible();
-      for (const label of ['Total $ saved', 'Fleet spend', 'Interventions']) {
+      await page.evaluate(() => document.fonts.ready);
+      const grid = page.getByTestId('fleet-agent-grid');
+      expect(await grid.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const controls = [...element.querySelectorAll('tbody .state-badge, tbody .btn-sm')];
+        return controls.length > 0 && element.scrollWidth <= element.clientWidth + 1 && controls.every((control) => {
+          const rect = control.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        });
+      })).toBe(true);
+      for (const status of [page.getByTestId('command-bar-date'), page.getByTitle('Brain mode and judge')]) {
+        await expect(status).toBeVisible();
+        expect(await status.evaluate((element) => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          const bounds = element.closest('header')!.getBoundingClientRect();
+          const lines = [...text.getClientRects()];
+          return lines.length > 0 && lines.every((rect) => rect.top === lines[0].top && rect.right <= bounds.right);
+        })).toBe(true);
+      }
+      for (const label of ['Saved', 'Spend', 'Interventions']) {
         await expect(page.getByRole('link').filter({ hasText: label })).toHaveAccessibleName(
           new RegExp(`^${label.replace('$', '\\$')}`),
         );
