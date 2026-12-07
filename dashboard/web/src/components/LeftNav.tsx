@@ -49,11 +49,8 @@ export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
   return (
     <nav role="navigation" aria-label="Main Navigation" className={`sb ${collapsed ? 'collapsed' : ''}`}>
       <div className="sb-brand">
-        <img src="/logo.png" alt="CloudSentinel logo" width={42} height={29} />
-        <span className="wordmark sb-hide">
-          <span className="wm-cloud">Cloud</span>
-          <span className="wm-sentinel">Sentinel</span>
-        </span>
+        <span className="brand-symbol" aria-hidden="true" />
+        <span className="wordmark sb-hide">CloudSentinel</span>
         <span className="sb-brand-caption sb-hide">v2 · Control tower</span>
         <button type="button" className="corner-btn sb-hide" aria-label="Collapse sidebar" onClick={() => setCollapsed(true)}>
           <Menu size={16} />
