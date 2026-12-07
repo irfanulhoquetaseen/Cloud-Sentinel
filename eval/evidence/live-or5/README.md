@@ -2,7 +2,7 @@
 
 Captured from the explicitly requested synthetic live demo on 8 December 2026 (Asia/Dhaka). See [Live report](../../RELEASE-CHECK.md#live) for exact times, source/deployment distinction, viewport, outcomes and limitations. No screenshot has been edited. Raw initial phone layout assertions are superseded by the final configured-width run, as explained in the report.
 
-All paths below are relative to this index. Validate a file with `Get-FileHash <path> -Algorithm SHA256`.
+All paths below are relative to this index. PNG hashes cover exact bytes; validate a PNG with `Get-FileHash <path> -Algorithm SHA256`. JSON hashes cover UTF-8 file bytes with CRLF normalized to LF, matching Git storage. On Windows normalize JSON line endings before comparing its hash; automatic CRLF checkout conversion does not alter the observations.
 
 | File | SHA-256 |
 |---|---|
@@ -40,7 +40,7 @@ All paths below are relative to this index. Validate a file with `Get-FileHash <
 | [375-light-responsive-review.png](375-light-responsive-review.png) | `4ecbd29627d9dd8d47da7af4041cb85b89782639f7b414449f6f7daf66de17de` |
 | [375-light-review.png](375-light-review.png) | `c913f627ca7adfb34c7fce62a53b9ddd99ec6452e3872b99d91372cb655fc745` |
 | [375-light-start-loop.png](375-light-start-loop.png) | `c913f627ca7adfb34c7fce62a53b9ddd99ec6452e3872b99d91372cb655fc745` |
-| [cleanup.json](cleanup.json) | `4c5a5829fa22e7c9ccab30f6b70aee355f1fec554c6e0b59f34070714281505b` |
+| [cleanup.json](cleanup.json) | `9f7518de8ff0e74d093a05b503f83426440d1df4f7bcdc36f99d35855a673c74` |
 | [initial-1280.png](initial-1280.png) | `70bf2bb714f0a7e0d53f043d4ae00ea6a70b25494c800ac76413802b27918327` |
 | [responsive-results.json](responsive-results.json) | `d5e0f56feddef1f7f13c8b649b62d1b84abd351494e0745e4c49e76653762543` |
 | [results.json](results.json) | `a025ca7dc11c569360db4d1c17300b94a10385559712730aa5912198d5d9c482` |

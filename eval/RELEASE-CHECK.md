@@ -94,7 +94,7 @@ D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -m pytest -q
 D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe .github/folder_guard.py --branch orin/live-check --base origin/main
 ```
 
-Live runners intentionally exit nonzero for the recorded responsive/control failures; this is not a pytest failure. Open each linked PNG for visual review; verify its hash with `Get-FileHash <path> -Algorithm SHA256` against the evidence index. The source snapshot, browser and all start/end times are in the JSON. Re-running may differ because the deployed service is mutable and its exact Git revision is not verified.
+Live runners intentionally exit nonzero for the recorded responsive/control failures; this is not a pytest failure. Open each linked PNG for visual review; verify PNG hashes with `Get-FileHash <path> -Algorithm SHA256` against the evidence index (JSON checksums normalize CRLF to LF, as documented there). The source snapshot, browser and all start/end times are in the JSON. Re-running may differ because the deployed service is mutable and its exact Git revision is not verified.
 
 ### Repository validation and handoff
 
