@@ -90,6 +90,7 @@ test.describe('Keyboard-only run', () => {
 
 test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.routeWebSocket('**/v1/stream', (socket) => socket.close());
   await page.route('**/v1/fleet', async (route) => {
     const response = await route.fetch();
     const fleet = await response.json();
