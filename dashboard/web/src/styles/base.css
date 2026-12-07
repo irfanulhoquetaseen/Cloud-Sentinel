@@ -94,7 +94,15 @@ tbody tr { transition: background-color 120ms ease; }
   row-gap: 2px;
   padding: 0 4px 10px;
 }
-.sb-brand img { grid-row: span 2; width: 42px; height: auto; }
+.brand-symbol {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background: var(--color-text-primary);
+  mask: url(/brand/mark.svg) center / contain no-repeat;
+}
+.sb-brand .brand-symbol { grid-row: span 2; }
 .sb-brand .wordmark { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; }
 .sb-brand-caption { white-space: nowrap; font-size: 11.5px; color: var(--color-text-muted); }
 .sb-brand .corner-btn { border-radius: var(--radius-md); }
