@@ -7,4 +7,3 @@ grant select, insert, update, delete on table public.commands, public.agent_memo
 
 revoke all on sequence public.commands_id_seq, public.agent_memory_id_seq from public, anon, authenticated;
 grant usage, select on sequence public.commands_id_seq, public.agent_memory_id_seq to service_role;
-

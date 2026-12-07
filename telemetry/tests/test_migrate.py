@@ -93,4 +93,3 @@ def test_realtime_migration_is_idempotent_and_lists_the_four_tables():
 def test_print_shows_the_sql(capsys):
     assert migrate.main(["--print", "0002_spans_detail"]) == 0
     assert "add column if not exists detail" in capsys.readouterr().out
-
