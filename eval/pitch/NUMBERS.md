@@ -12,6 +12,16 @@ H identifies the version of the source document read, **not** its measurement co
 `Not recorded` means the source does not supply a measurement commit; a document's
 last Git commit is not substituted for it. Historical commands were not rerun here.
 
+## TJ-F3 reconciliation — BLOCKED
+
+Checked 2026-12-08T00:49:23+06:00 (Asia/Dhaka). The requested TJ-F3 `SUMMARY.md` path, branch/PR or link is unknown. It was not found in the fork's `origin/main` tree, listed fork PRs/branches or the targeted local task-file search. The user confirmed its location is unknown and instructed: mark this comparison blocked, complete the remaining PR updates, and do not invent data.
+
+**No comparison with TJ-F3 was performed.** The values below remain the previously sourced OR-2 measurements and historical-source claims, not TJ-F3-validated final pitch numbers. No replacement value, improvement or matching result is inferred. When the summary is provided, compare metric definitions, corpus, provider/model, date, SHA and exact command before selecting a pitch value; preserve conflicting historical observations instead of silently overwriting them.
+
+**Branch refresh:** PR #73 targets `main` in `irfanulhoquetaseen/Cloud-Sentinel`. Latest fetched `origin/main` (`3a3f92fbdfb118d2e588b255a5954d9d14e07209`) was merged into `orin/final-round-results`; this does not re-date or re-certify the earlier runs. Only `eval/` may be edited.
+
+**Handoff / merge gate:** TJ-F3 reconciliation remains blocked until its authoritative summary is supplied. No PR merge until at least one teammate approves and all five current-head CI checks pass: `test`, `adapters`, `compose`, `secrets`, `folder-guard`. Never deploy or change the official repository. Complete the branch/PR updates and leave the numbers' existing provenance intact.
+
 ## Sources and exact commands
 
 Commands below run from the repository root. For the environment used today, replace
