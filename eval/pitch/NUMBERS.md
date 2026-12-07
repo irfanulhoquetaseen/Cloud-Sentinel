@@ -12,15 +12,28 @@ H identifies the version of the source document read, **not** its measurement co
 `Not recorded` means the source does not supply a measurement commit; a document's
 last Git commit is not substituted for it. Historical commands were not rerun here.
 
-## TJ-F3 reconciliation — BLOCKED
+## TJ-F3 reconciliation — BLOCKED: source not found in the searched fork
 
-Checked 2026-12-08T00:49:23+06:00 (Asia/Dhaka). The requested TJ-F3 `SUMMARY.md` path, branch/PR or link is unknown. It was not found in the fork's `origin/main` tree, listed fork PRs/branches or the targeted local task-file search. The user confirmed its location is unknown and instructed: mark this comparison blocked, complete the remaining PR updates, and do not invent data.
+Search renewed **2026-12-08T01:08:16+06:00 (Asia/Dhaka)** in `irfanulhoquetaseen/Cloud-Sentinel`. No TJ-F3 PR or authoritative `SUMMARY.md` was located. The visible fork's latest PR was #78; the search covered all 78 PRs (open and closed), all 81 branch names, relevant comments on #73/#77, and the complete Git trees for Tamjid's nine PR heads (#11, #12, #16, #28, #30, #31, #39, #40, #49). None of those trees contains `SUMMARY.md` or a TJ-F3 path. The current fork-main tree at `cf52f6132491766f156c0a16ec711b7f6d2731ce` also contains neither. That main update is merged PR #78 (Supabase guidance / incident retrieval), not TJ-F3. These are search observations at the stated time, not proof that an unpublished or inaccessible source does not exist.
 
-**No comparison with TJ-F3 was performed.** The values below remain the previously sourced OR-2 measurements and historical-source claims, not TJ-F3-validated final pitch numbers. No replacement value, improvement or matching result is inferred. When the summary is provided, compare metric definitions, corpus, provider/model, date, SHA and exact command before selecting a pitch value; preserve conflicting historical observations instead of silently overwriting them.
+Read-only GitHub REST queries used (all scoped to Taseen's fork):
 
-**Branch refresh:** PR #73 targets `main` in `irfanulhoquetaseen/Cloud-Sentinel`. Latest fetched `origin/main` (`3a3f92fbdfb118d2e588b255a5954d9d14e07209`) was merged into `orin/final-round-results`; this does not re-date or re-certify the earlier runs. Only `eval/` may be edited.
+```text
+GET /repos/irfanulhoquetaseen/Cloud-Sentinel/pulls?state=all&sort=updated&direction=desc&per_page=100
+GET /repos/irfanulhoquetaseen/Cloud-Sentinel/branches?per_page=100&page=1
+GET /repos/irfanulhoquetaseen/Cloud-Sentinel/branches?per_page=100&page=2
+GET /repos/irfanulhoquetaseen/Cloud-Sentinel/issues/73/comments?per_page=100
+GET /repos/irfanulhoquetaseen/Cloud-Sentinel/issues/77/comments?per_page=100
+GET /repos/irfanulhoquetaseen/Cloud-Sentinel/git/trees/<candidate-head-sha>?recursive=1
+GET /search/issues?q=repo:irfanulhoquetaseen/Cloud-Sentinel+is:pr+TJ-F3
+GET /search/code?q=repo:irfanulhoquetaseen/Cloud-Sentinel+filename:SUMMARY.md
+```
 
-**Handoff / merge gate:** TJ-F3 reconciliation remains blocked until its authoritative summary is supplied. No PR merge until at least one teammate approves and all five current-head CI checks pass: `test`, `adapters`, `compose`, `secrets`, `folder-guard`. Never deploy or change the official repository. Complete the branch/PR updates and leave the numbers' existing provenance intact.
+The issue search returned only #73's existing blocker description; code search returned no matching file. Main and candidate trees were also inspected directly, so this conclusion does not rely solely on GitHub's search index. No official-repository operation was performed.
+
+**No numerical reconciliation with TJ-F3 was possible.** Values below remain the previously sourced OR-2 measurements and historical claims; none is labeled TJ-F3-validated. No replacement value, improvement or matching result is invented. **Next required input:** Tamjid publishes or links the TJ-F3 PR and authoritative summary (including its source SHA). Then compare metric definitions, corpus, provider/model, measurement date, SHA and exact command before choosing pitch values; preserve conflicting historical observations. The user's earlier instruction to record a missing-source blocker remains honored.
+
+**Branch / handoff:** work remains on `orin/final-round-results`, PR #73 targeting fork `main`. The prior main merge (`3a3f92fbdfb118d2e588b255a5954d9d14e07209`) is historical; the newer main tree above was read for source discovery, not merged by this update. Only `eval/pitch/NUMBERS.md` is edited here. Historical measurements are not re-dated or re-certified by this search. Run required pytest and folder guard, push only the subbranch and inspect its current-head CI. Never modify or merge into `main`, never deploy or change the official repository. No PR merge until at least one teammate approves and all five current-head checks pass: `test`, `adapters`, `compose`, `secrets`, `folder-guard`. The missing-source reconciliation remains blocked regardless of CI.
 
 ## Sources and exact commands
 
