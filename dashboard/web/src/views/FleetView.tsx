@@ -126,11 +126,16 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
   const usdSeries = useMemo(() => aggregateField(metrics, 'usd_per_min').values, [metrics]);
   const points = useMemo(() => {
     const p = downsample(burn.values, burn.labels, 14);
-    if (p.length) p[p.length - 1] = { ...p[p.length - 1], label: 'Now' };
+    if (p.length) p[p.length - 1] = { value: burn.values[burn.values.length - 1], label: 'Now' };
     return p.map((x, i) => (i === p.length - 1 ? x : { ...x, label: x.label.replace(/:\d\d(\s?[AP]M)?$/, '$1') }));
   }, [burn]);
   const limit = fleetLimit(focus === 'all' ? agents : agents.filter((a) => a.agent_id === focus));
-  const peak = points.reduce((m, p) => (p.value > m.value ? p : m), { value: 0, label: '' });
+  const peak = burn.values.reduce(
+    (highest, value, i) => value > highest.value
+      ? { value, label: i === burn.values.length - 1 ? 'Now' : burn.labels[i].replace(/:\d\d(\s?[AP]M)?$/, '$1') }
+      : highest,
+    { value: 0, label: '' },
+  );
   const above = limit ? points.filter((p) => p.value > limit).length : 0;
 
   const stateCounts = agents.reduce<Record<string, number>>((acc, a) => {
