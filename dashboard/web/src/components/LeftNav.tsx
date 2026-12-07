@@ -1,5 +1,5 @@
 import { metric, useMetricTooltip } from './MetricHint';
-import { fmtUsd } from '../utils/costView';
+import { fleetSpend, fmtUsd } from '../utils/costView';
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -22,7 +22,7 @@ export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
   const pendingCount = (pendingCalls?.items?.length || 0) + (pendingHeals?.items?.length || 0);
   const isDemo = health?.mode === 'fake' || health?.mode === 'mock' || import.meta.env.VITE_DEMO === '1';
   const agents = fleet?.agents ?? [];
-  const spend = agents.reduce((s, a) => s + a.spend_usd, 0);
+  const spend = fleetSpend(agents);
   const budget = agents.reduce((s, a) => s + a.budget_usd, 0);
   const halted = agents.filter((a) => a.state === 'paused' || a.state === 'killed').length;
 

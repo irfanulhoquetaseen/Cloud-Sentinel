@@ -90,30 +90,56 @@ test.describe('Keyboard-only run', () => {
 
 test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route('**/v1/fleet', async (route) => {
+    const response = await route.fetch();
+    const fleet = await response.json();
+    const beta = fleet.agents.find((agent: { agent_id: string }) => agent.agent_id === 'beta');
+    beta.state = 'paused';
+    beta.last_verdict = { action: 'PAUSE', pattern: 'infinite_loop', reason: 'Calls orders in a cycle.' };
+    await route.fulfill({ response, json: fleet });
+  });
   await page.route('**/v1/graph?*', (route) => route.fulfill({
     json: {
       nodes: [
         { id: 'alpha', kind: 'agent', label: 'alpha' },
+        { id: 'beta', kind: 'agent', label: 'beta' },
         { id: 'tool:orders', kind: 'tool', label: 'orders' },
         { id: 'model:demo', kind: 'model', label: 'demo' },
       ],
-      edges: [{ source: 'alpha', target: 'tool:orders', count: 35, in_cycle: true }],
+      edges: [
+        { source: 'alpha', target: 'tool:orders', count: 36, in_cycle: true },
+        { source: 'beta', target: 'tool:orders', count: 35, in_cycle: true },
+        { source: 'beta', target: 'model:demo', count: 36, in_cycle: true },
+      ],
     },
   }));
   await page.goto('/graph');
   const canvas = page.getByTestId('fleet-graph-canvas');
   await expect(canvas.getByText('35 calls', { exact: true })).toBeVisible();
-  await expect(canvas.locator('.react-flow__edge-path').first()).toHaveCSS('stroke-dasharray', '7px, 4px');
+  const edges = canvas.locator('.react-flow__edge-path');
+  await expect(edges).toHaveCount(3);
+  await expect(edges.nth(0)).toHaveCSS('stroke-dasharray', 'none');
+  await expect(edges.nth(1)).toHaveCSS('stroke-dasharray', '7px, 4px');
+  await expect(edges.nth(2)).toHaveCSS('stroke-dasharray', 'none');
   await expect(canvas.getByText('beta', { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 960, height: 800 });
   await expect.poll(() => canvas.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
-    const nodes = [...element.querySelectorAll('.react-flow__node')];
+    const nodes = [...element.querySelectorAll('.react-flow__node, .react-flow__edge-text')];
     return nodes.length > 0 && nodes.every((node) => {
       const rect = node.getBoundingClientRect();
       return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
         && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
     });
   })).toBe(true);
+  const labelBounds = await canvas.locator('.react-flow__edge-text').evaluateAll((elements) => elements.map((element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return { left, right, top, bottom };
+  }));
+  expect(labelBounds).toHaveLength(3);
+  for (const [i, a] of labelBounds.entries()) {
+    expect(labelBounds.slice(i + 1).every((b) =>
+      a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)).toBe(true);
+  }
 });

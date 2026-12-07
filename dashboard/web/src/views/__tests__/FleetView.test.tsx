@@ -144,9 +144,9 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
   });
 
   describe('Component rendering & interactions', () => {
-    it('renders Bento KPI strip and sorted agent cards', async () => {
+    it('uses live fleet spend and hides a cost that rounds to zero', async () => {
       vi.spyOn(api, 'getFleet').mockResolvedValue({ agents: mockAgents } as FleetResponse);
-      vi.spyOn(api, 'getRoi').mockResolvedValue(mockRoi);
+      vi.spyOn(api, 'getRoi').mockResolvedValue({ ...mockRoi, total_spend_usd: 99, cost_per_successful_task_usd: 0.001 });
 
       render(<FleetView />, { wrapper: createWrapper() });
 
@@ -158,6 +158,8 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
         expect(screen.getByTestId('kpi-saved')).toHaveTextContent('$142.50');
       });
       expect(screen.getByRole('link', { name: /^Spend/ })).toHaveTextContent('$1.17');
+      expect(screen.getByRole('region', { name: 'Budget' })).toHaveTextContent('$1.17');
+      expect(screen.queryByText('Cost per success')).not.toBeInTheDocument();
 
       const breaker = screen.getByRole('region', { name: 'Breaker status' });
       expect(breaker.querySelector('li')).toHaveTextContent('GAMMA');

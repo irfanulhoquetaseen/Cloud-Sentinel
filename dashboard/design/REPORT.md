@@ -258,3 +258,11 @@ The 34 Playwright checks passed against the mock API. The four populated Fleet s
 2. Open **Fleet Graph** and confirm the agent, tool and model nodes, call labels, and dashed red cycle edges. Resize from 1920 px to 960 px and check that the nodes stay in the canvas. For the burn chart, check that the latest point and limit line are inside the visible range.
 3. In `dashboard/web`, run `npx vitest run`, `npx tsc --noEmit -p .`, and `npm run build`. Run `npm run e2e` against the documented mock API for the seeded replay and Settings flows. Run the four populated Fleet axe checks against the real local API at 1280 and 1920 px in both themes.
 4. Run `python -m pytest -q` from the repository root. The cloud workspace’s Docker daemon returned a missing `cgroup.freeze` error in its pause test. The local run reported 1,767 passed, 14 skipped and 35 deselected, with that one failure. The fork’s GitHub Actions checks govern merges to `final-dev`.
+
+## 11. Fleet follow-up
+
+Call counts now sit on separate segments leaving each agent and stay inside the canvas after resize. The graph endpoint supplies an agent-wide loop hint. The graph highlights only tool edges named in a non-healthy agent's loop verdict, shows other traffic in grey, and keeps the edge summary aligned with the highlighted connections. The burn axis keeps timestamps distinct, retains second precision and displays zero as `0`. Fleet Spend, the Budget panel and the sidebar read the same live Fleet totals. Zero-formatted Cost per success cards are hidden.
+
+Light and dark Fleet, Graph and collapsed-sidebar screenshots were refreshed at 1280 and 1920 px. The four real-API Fleet axe scans returned zero violations. [Review the current screenshots and Figma import files](figma/README.md#review-without-a-figma-account)
+
+The `ws` 8.22.1 → 8.23.1 patch removed its high-severity npm audit finding. Remaining audit findings include major-version upgrades for React Router, Vite and Vitest.

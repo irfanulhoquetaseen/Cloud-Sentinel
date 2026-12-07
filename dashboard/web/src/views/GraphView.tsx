@@ -9,21 +9,24 @@ import { MetricHint, metric } from '../components/MetricHint';
 import { Panel } from '../components/Panel';
 import { PageHeader } from '../components/ui';
 import { livePoll } from '../utils/live';
-import { cyclicEdges, edgeWidth, layoutGraph } from '../utils/fleetGraph';
+import { CALL_LABEL_GAP, confirmedGraphEdges, cyclicEdges, edgeWidth, layoutGraph } from '../utils/fleetGraph';
 
 const FIT = { padding: 0.16 };
 
 type CallEdge = Edge<{ labelOffset: number }, 'call'>;
 
 function CallEdgeView(props: EdgeProps<CallEdge>) {
-  const [path] = getBezierPath(props);
-  // Keep labels in the gap before the tool column, including calls that end at a model.
+  const sourceY = props.sourceY + (props.data?.labelOffset ?? 0);
+  const [curve] = getBezierPath({ ...props, sourceX: props.sourceX + 88, sourceY });
+  // Route each count along its own straight segment before the first destination column.
+  const path = `M ${props.sourceX},${sourceY} H ${props.sourceX + 88} ${curve.slice(curve.indexOf('C'))}`;
   return (
     <BaseEdge
       id={props.id}
       path={path}
-      labelX={props.sourceX + 52}
-      labelY={props.sourceY + (props.data?.labelOffset ?? 0)}
+      labelX={props.sourceX + 51}
+      labelY={sourceY}
+      labelBgPadding={[5, 3]}
       label={props.label}
       labelStyle={props.labelStyle}
       labelBgStyle={props.labelBgStyle}
@@ -69,7 +72,7 @@ export const GraphView: React.FC = () => {
       return {
         id: node.id,
         width: 190,
-        height: 76,
+        height: node.height,
         position: { x: node.x, y: node.y },
         data: { label: (
           <>
@@ -85,25 +88,27 @@ export const GraphView: React.FC = () => {
       };
     });
   }, [data, fleet]);
-  const topology = JSON.stringify(nodes.map(({ id, position }) => [id, position.x, position.y]));
+  const topology = JSON.stringify(nodes.map(({ id, position, height }) => [id, position.x, position.y, height]));
 
+  const graphEdges = useMemo(() => data ? confirmedGraphEdges(data, fleet?.agents ?? []) : [], [data, fleet]);
   const edges: CallEdge[] = useMemo(() => {
     const grouped = new Map<string, string[]>();
-    for (const edge of data?.edges ?? []) {
+    for (const edge of graphEdges) {
       const targets = grouped.get(edge.source) ?? [];
       targets.push(edge.target);
       grouped.set(edge.source, targets);
     }
     for (const targets of grouped.values()) targets.sort();
-    return (data?.edges ?? []).map((e) => {
+    return graphEdges.map((e) => {
       const targets = grouped.get(e.source)!;
-      const labelOffset = (targets.indexOf(e.target) - (targets.length - 1) / 2) * 16;
+      const labelOffset = (targets.indexOf(e.target) - (targets.length - 1) / 2) * CALL_LABEL_GAP;
       return {
         id: `${e.source}->${e.target}`,
         type: 'call',
         data: { labelOffset },
         source: e.source,
         target: e.target,
+        ariaLabel: `${e.source} to ${e.target}, ${e.count} ${e.count === 1 ? 'call' : 'calls'}`,
         label: `${e.count} ${e.count === 1 ? 'call' : 'calls'}`,
         markerEnd: { type: MarkerType.ArrowClosed, color: e.in_cycle ? 'var(--color-state-killed)' : 'var(--color-text-muted)' },
         style: {
@@ -115,9 +120,9 @@ export const GraphView: React.FC = () => {
         labelBgStyle: { fill: 'var(--color-surface)' },
       };
     });
-  }, [data]);
+  }, [graphEdges]);
 
-  const cycles = cyclicEdges(data?.edges ?? []);
+  const cycles = cyclicEdges(graphEdges);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', width: '100%' }}>

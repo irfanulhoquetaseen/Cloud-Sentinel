@@ -2,6 +2,18 @@
 
 The updated monochrome prototype and PNGs are ready for import. Alif owns the Figma file and sharing settings. Add the verified view-only URL here after completing the review below.
 
+## Review without a Figma account
+
+The public repository holds the current screenshots and the original PNGs for import.
+
+| Area | Review files |
+| --- | --- |
+| Fleet and Fleet Graph | [Fleet light](../shots/real-backend/fleet-populated-light-1920.png) · [Fleet dark](../shots/real-backend/fleet-populated-dark-1920.png) · [Graph light](../shots/real-backend/fleet-graph-light-1920.png) · [Graph dark](../shots/real-backend/fleet-graph-dark-1920.png) |
+| Design system | [Foundations](../shots/round-3/01-foundations-light-1920.png) · [Components](../shots/round-3/02-components-light-1920.png) |
+| Screen variants | [All 40 PNGs](exports/) |
+| Pitch | [Deck](../deck/) · [Opening title](../video-v2/01-title.png) |
+
+
 ## Import the frames
 
 From the repository root run `python -m http.server 8011 --bind 127.0.0.1 -d dashboard/design`. Open `http://localhost:8011/` in Chrome on the same computer and set the viewport to 1920 px wide. Use the **Dark theme** toggle for the second version of each frame. The HTML-to-Figma importer is optional. Capture the rendered state with its browser extension if it supports localhost, or place the exported PNG at its native dimensions. Use the state picker on each screen before sending alternate frames to Figma.
