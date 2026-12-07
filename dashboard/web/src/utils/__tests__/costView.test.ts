@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ago, budgetUsed, compareSpend, fmtRoi, fmtUsd, runway } from '../costView';
 
 describe('fmtUsd', () => {
-  it('uses four decimals below $1 and two from $1 onward', () => {
+  it('uses two decimals for amounts and four for rates', () => {
     expect(fmtUsd(132.12)).toBe('$132.12');
-    expect(fmtUsd(0.0779)).toBe('$0.0779');
+    expect(fmtUsd(0.0779)).toBe('$0.08');
     expect(fmtUsd(0.0021)).toBe('$0.00');
     expect(fmtUsd(12500)).toBe('$12.5k');
     expect(fmtUsd(0)).toBe('$0.00');
