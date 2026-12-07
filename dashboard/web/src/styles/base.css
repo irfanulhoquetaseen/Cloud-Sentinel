@@ -375,7 +375,7 @@ html[data-static='true'] .skeleton-bar { animation: none !important; stroke-dash
 /* spinners and disabled controls */
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-button:disabled { opacity: 0.55; }
+button:disabled { color: var(--color-text-muted); background-color: var(--color-fill); }
 html[data-static='true'] .spin { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none !important; } }
 
