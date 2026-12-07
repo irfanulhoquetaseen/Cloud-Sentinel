@@ -51,7 +51,7 @@ export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
       <div className="sb-brand">
         <span className="brand-symbol" aria-hidden="true" />
         <span className="wordmark sb-hide">CloudSentinel</span>
-        <span className="sb-brand-caption sb-hide">Control tower</span>
+        <span className="sb-brand-caption sb-hide">v2 · Control tower</span>
         <button type="button" className="corner-btn sb-hide" aria-label="Collapse sidebar" onClick={() => setCollapsed(true)}>
           <Menu size={16} />
         </button>

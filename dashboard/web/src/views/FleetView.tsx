@@ -208,8 +208,8 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
       <PageHeader
         title="Fleet Telemetry Control"
         summary={<>
-          <MetricHint inline detail={metric.savings}><span className="mono">{fmtUsd(totalSaved)}</span></MetricHint> saved by <MetricHint inline detail={metric.interventions}><span className="mono">{interventions}</span></MetricHint> {interventions === 1 ? 'intervention' : 'interventions'}
-          {' · '}<MetricHint inline detail={metric.fleetSize}><span className="mono">{running} of {agents.length}</span></MetricHint> agents running
+          <MetricHint inline detail={metric.fleetSize}><span className="mono">{running} of {agents.length}</span></MetricHint> agents running
+          {' · '}<MetricHint inline detail={metric.savings}><span className="mono">{fmtUsd(totalSaved)}</span></MetricHint> saved by <MetricHint inline detail={metric.interventions}><span className="mono">{interventions}</span></MetricHint> {interventions === 1 ? 'intervention' : 'interventions'}
           {' · '}<MetricHint inline detail={metric.held}><span className="mono">{pending.length}</span></MetricHint> waiting for a human.
         </>}
         actions={

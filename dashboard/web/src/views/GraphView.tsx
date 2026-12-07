@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ReactFlow, MarkerType, Position, useNodesInitialized, useReactFlow, type Edge, type Node } from '@xyflow/react';
+import { ReactFlow, MarkerType, Position, useReactFlow, useStore, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Network } from 'lucide-react';
 import type { AgentState } from '../api/types';
@@ -11,23 +11,18 @@ import { PageHeader } from '../components/ui';
 import { livePoll } from '../utils/live';
 import { cyclicEdges, edgeWidth, layoutGraph } from '../utils/fleetGraph';
 
-const FIT = { padding: 0.16, maxZoom: 1.2 };
+const FIT = { padding: 0.16 };
 
 function FitGraph({ topology }: { topology: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const { fitView } = useReactFlow();
-  const initialized = useNodesInitialized();
+  const { fitBounds, getNodes, getNodesBounds, viewportInitialized } = useReactFlow();
+  const width = useStore((state) => state.width);
+  const height = useStore((state) => state.height);
   useEffect(() => {
-    const canvas = ref.current?.closest('.react-flow');
-    if (!initialized || !canvas) return;
-    const fit = () => { void fitView(FIT); };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [fitView, initialized, topology]);
-  return <span ref={ref} hidden />;
+    if (viewportInitialized && width > 0 && height > 0) {
+      void fitBounds(getNodesBounds(getNodes()), FIT);
+    }
+  }, [fitBounds, getNodes, getNodesBounds, height, topology, viewportInitialized, width]);
+  return null;
 }
 
 export const GraphView: React.FC = () => {
@@ -51,11 +46,13 @@ export const GraphView: React.FC = () => {
       const color = `var(--color-state-${state})`;
       return {
         id: node.id,
+        width: 190,
+        height: 76,
         position: { x: node.x, y: node.y },
         data: { label: (
           <>
             <span className="graph-node-kind">{node.kind}</span>
-            <strong>{node.label}</strong>
+            <strong title={node.label}>{node.label}</strong>
             {node.kind === 'agent' && <span className="graph-node-state" style={{ color }}>{state}</span>}
           </>
         ) },
@@ -117,6 +114,7 @@ export const GraphView: React.FC = () => {
               fitView
               fitViewOptions={FIT}
               minZoom={0.08}
+              maxZoom={1.2}
               nodesDraggable={false}
               nodesConnectable={false}
               elementsSelectable={false}

@@ -99,9 +99,9 @@ tbody tr { transition: background-color 120ms ease; }
   flex: none;
   width: 24px;
   height: 24px;
-  background: var(--color-text-primary);
-  mask: url(/brand/mark.svg) center / contain no-repeat;
+  background: url(/brand/mark.svg) center / contain no-repeat;
 }
+[data-theme="dark"] .brand-symbol { background-image: url(/brand/mark-dark.svg); }
 .sb-brand .brand-symbol { grid-row: span 2; }
 .sb-brand .wordmark { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; }
 .sb-brand-caption { white-space: nowrap; font-size: 11.5px; color: var(--color-text-muted); }
@@ -375,7 +375,7 @@ html[data-static='true'] .skeleton-bar { animation: none !important; stroke-dash
 /* spinners and disabled controls */
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-button:disabled { opacity: 0.55; }
+button:disabled { color: var(--color-text-muted); background-color: var(--color-fill); }
 html[data-static='true'] .spin { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none !important; } }
 
@@ -468,7 +468,6 @@ svg.lucide { stroke-width: 1.5; }
   border-radius: var(--radius-md);
 }
 .fleet-graph-canvas .fleet-graph-node {
-  width: 190px;
   border: 1px solid var(--color-control-border);
   border-inline-start-width: 3px;
   border-radius: var(--radius-md);
@@ -481,4 +480,5 @@ svg.lucide { stroke-width: 1.5; }
 }
 .fleet-graph-node strong, .graph-node-kind, .graph-node-state { display: block; }
 .graph-node-kind, .graph-node-state { font-size: var(--type-micro-size); text-transform: capitalize; }
+.fleet-graph-node strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph-node-kind { color: var(--color-text-muted); }
