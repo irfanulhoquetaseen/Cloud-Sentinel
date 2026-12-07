@@ -99,9 +99,9 @@ tbody tr { transition: background-color 120ms ease; }
   flex: none;
   width: 24px;
   height: 24px;
-  background: var(--color-text-primary);
-  mask: url(/brand/mark.svg) center / contain no-repeat;
+  background: url(/brand/mark.svg) center / contain no-repeat;
 }
+[data-theme="dark"] .brand-symbol { background-image: url(/brand/mark-dark.svg); }
 .sb-brand .brand-symbol { grid-row: span 2; }
 .sb-brand .wordmark { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; }
 .sb-brand-caption { white-space: nowrap; font-size: 11.5px; color: var(--color-text-muted); }
