@@ -266,3 +266,9 @@ Call counts now sit on separate segments leaving each agent and stay inside the 
 Light and dark Fleet, Graph and collapsed-sidebar screenshots were refreshed at 1280 and 1920 px. The four real-API Fleet axe scans returned zero violations. [Review the current screenshots and Figma import files](figma/README.md#review-without-a-figma-account)
 
 The `ws` 8.22.1 → 8.23.1 patch removed its high-severity npm audit finding. Remaining audit findings include major-version upgrades for React Router, Vite and Vitest.
+
+## 12. Laptop layout
+
+The Fleet Node Telemetry table keeps all columns at 1280 px. Compact padding and explicit column widths keep complete state badges and Inspect actions visible. The agent subtitle truncates with an ellipsis and displays its full value on hover. The top bar uses a short date, such as Mon 7 Dec, and keeps the date and judge status on one line.
+
+The 1280 px real-backend set includes Fleet, Fleet Graph, the collapsed sidebar and the authentication screen in light and dark. [Laptop review screenshots](figma/README.md#review-without-a-figma-account)

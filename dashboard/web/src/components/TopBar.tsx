@@ -77,13 +77,13 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
     inputRef.current?.blur();
   };
 
-  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const healthTone = !health ? 'var(--color-text-muted)'
     : health.ok === false ? 'var(--color-state-killed)' : 'var(--color-state-healthy)';
 
   return (
     <header className="command-bar-shell" style={{ position: 'sticky', top: 0, zIndex: 15, display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-4) var(--space-6) var(--space-2)', background: 'var(--color-header-glass)' }}>
-      <div style={{ position: 'relative', width: 'min(420px, 40vw)' }}>
+      <div className="command-bar-search">
         <Search size={16} color="var(--color-text-muted)" style={{ position: 'absolute', left: 14, top: 12 }} />
         <input
           ref={inputRef}
@@ -133,14 +133,14 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
         )}
       </div>
 
-      <div style={{ flex: 1 }} />
+      <div className="command-bar-spacer" />
 
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+      <span className="command-bar-meta" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
         <span className="pulse-dot" style={{ width: 7, height: 7, borderRadius: '50%', background: healthTone, color: healthTone }} />
-        <span>{today}</span>
+        <span data-testid="command-bar-date">{today}</span>
       </span>
       {health && (
-        <span className="chip" style={{ background: 'var(--color-surface)', boxShadow: 'var(--ring)', color: 'var(--color-text-secondary)' }} title="Brain mode and judge">
+        <span className="chip command-bar-meta" style={{ background: 'var(--color-surface)', boxShadow: 'var(--ring)', color: 'var(--color-text-secondary)' }} title="Brain mode and judge">
           {health.mode} · judge {health.judge}
         </span>
       )}

@@ -8,7 +8,8 @@ The public repository holds the current screenshots and the original PNGs for im
 
 | Area | Review files |
 | --- | --- |
-| Fleet and Fleet Graph | [Fleet light](../shots/real-backend/fleet-populated-light-1920.png) · [Fleet dark](../shots/real-backend/fleet-populated-dark-1920.png) · [Graph light](../shots/real-backend/fleet-graph-light-1920.png) · [Graph dark](../shots/real-backend/fleet-graph-dark-1920.png) |
+| Fleet and Fleet Graph at 1280 px | [Fleet light](../shots/real-backend/fleet-populated-light-1280.png) · [Fleet dark](../shots/real-backend/fleet-populated-dark-1280.png) · [Graph light](../shots/real-backend/fleet-graph-light-1280.png) · [Graph dark](../shots/real-backend/fleet-graph-dark-1280.png) |
+| Fleet and Fleet Graph at 1920 px | [Fleet light](../shots/real-backend/fleet-populated-light-1920.png) · [Fleet dark](../shots/real-backend/fleet-populated-dark-1920.png) · [Graph light](../shots/real-backend/fleet-graph-light-1920.png) · [Graph dark](../shots/real-backend/fleet-graph-dark-1920.png) |
 | Design system | [Foundations](../shots/round-3/01-foundations-light-1920.png) · [Components](../shots/round-3/02-components-light-1920.png) |
 | Screen variants | [All 40 PNGs](exports/) |
 | Pitch | [Deck](../deck/) · [Opening title](../video-v2/01-title.png) |

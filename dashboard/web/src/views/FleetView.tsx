@@ -178,9 +178,9 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
           }
         }}
       >
-        <td style={{ maxWidth: 240 }}>
+        <td className="fleet-agent-name">
           <span>{agent.agent_id}</span>
-          <span className="sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={last}>
+          <span className="sub fleet-agent-subtitle" title={`${agent.runtime} · ${ago(agent.updated_at)} · ${last}`}>
             {agent.runtime} · {ago(agent.updated_at)} · {last}
           </span>
         </td>
@@ -188,7 +188,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
           {tok(agent.tokens_per_min)}
           {median ? <span className="sub" title={metric.baseline}>{(agent.tokens_per_min / median).toFixed(1)}× normal</span> : null}
         </td>
-        <td className="mono" style={{ minWidth: 150 }}>
+        <td className="mono">
           {fmtUsd(agent.spend_usd)} <span className="muted">/ {fmtUsd(agent.budget_usd)}</span>
           <span style={{ display: 'block', height: 4, borderRadius: 'var(--radius-indicator)', background: 'var(--color-fill)', marginTop: 6 }}>
             <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 'var(--radius-indicator)', width: `${Math.min(100, ratio * 100)}%`, background: ratio >= 0.8 ? 'var(--chart-alert)' : 'var(--chart-line)' }} />
@@ -401,7 +401,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
               }
             >
               <div data-testid="fleet-agent-grid" style={{ overflowX: 'auto', margin: '0 -8px' }}>
-                <table className="ui-table" aria-label="Agents">
+                <table className="ui-table fleet-telemetry-table" aria-label="Agents">
                   <thead>
                     <tr>
                       <th>Agent</th>
