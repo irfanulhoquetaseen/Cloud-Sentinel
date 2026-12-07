@@ -49,6 +49,15 @@ export const Lollipop: React.FC<LollipopProps> = ({ points, limit, format, limit
   const xAt = (i: number) => pad.l + slot * i + slot / 2;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
   const last = points.length - 1;
+  const labelStride = Math.max(Math.ceil(points.length / 5), Math.ceil(90 / slot));
+  const visibleLabels = new Set<number>();
+  const seenLabels = new Set<string>();
+  for (let i = last; i >= 0; i -= labelStride) {
+    const label = points[i].label;
+    if (!label || seenLabels.has(label)) continue;
+    visibleLabels.add(i);
+    seenLabels.add(label);
+  }
 
   return (
     <div ref={boxRef} style={{ position: 'relative' }} data-testid={testId}>
@@ -57,7 +66,7 @@ export const Lollipop: React.FC<LollipopProps> = ({ points, limit, format, limit
           <g key={i}>
             <line x1={pad.l} x2={LW - pad.r} y1={yAt(t)} y2={yAt(t)} stroke={i === 0 ? 'var(--color-control-border)' : 'var(--color-border)'} />
             <text x={pad.l - 8} y={yAt(t) + 4} textAnchor="end" fontSize="11" fill="var(--color-text-muted)">
-              {format(t)}
+              {t === 0 ? '0' : format(t)}
             </text>
           </g>
         ))}
@@ -100,14 +109,14 @@ export const Lollipop: React.FC<LollipopProps> = ({ points, limit, format, limit
                 stroke={isNow ? 'var(--chart-line)' : 'var(--color-surface)'}
                 strokeWidth={isNow ? 3 : 2}
               />
-              <text x={x} y={height - 9} textAnchor="middle" fontSize="11" fontWeight={isNow ? 700 : 500} fill={isNow ? 'var(--color-accent-text)' : 'var(--color-text-muted)'}>
+              {visibleLabels.has(i) && <text data-axis="time" x={x} y={height - 9} textAnchor="middle" fontSize="11" fontWeight={isNow ? 700 : 500} fill={isNow ? 'var(--color-accent-text)' : 'var(--color-text-muted)'}>
                 {p.label}
-              </text>
+              </text>}
             </g>
           );
         })}
       </svg>
-      {hover !== null && (
+      {hover !== null && points[hover] && (
         <TooltipCard left={`${(xAt(hover) / LW) * 100}%`} top={8} flip={hover > points.length * 0.6}>
           <div style={{ color: 'var(--color-text-muted)' }}>{points[hover].label}</div>
           <div style={{ fontWeight: 700, fontSize: 15 }}>{format(points[hover].value)}</div>

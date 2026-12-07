@@ -1,4 +1,4 @@
-import { fmtUsd } from '../utils/costView';
+import { fleetSpend, fmtUsd } from '../utils/costView';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -114,7 +114,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
   const agents = fleetQ.data?.agents || [];
   const roi = roiQ.data;
   const totalBurnRate = agents.reduce((sum, a) => sum + (a.usd_per_min || 0), 0);
-  const totalSpend = roi?.total_spend_usd ?? agents.reduce((sum, a) => sum + (a.spend_usd || 0), 0);
+  const totalSpend = fleetSpend(agents);
   const totalSaved = roi?.saved_usd ?? 0;
   const interventions = roi?.interventions ?? 0;
   const savedShown = useCountUp(totalSaved);
@@ -127,7 +127,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
   const points = useMemo(() => {
     const p = downsample(burn.values, burn.labels, 14);
     if (p.length) p[p.length - 1] = { value: burn.values[burn.values.length - 1], label: 'Now' };
-    return p.map((x, i) => (i === p.length - 1 ? x : { ...x, label: x.label.replace(/:\d\d(\s?[AP]M)?$/, '$1') }));
+    return p;
   }, [burn]);
   const limit = fleetLimit(focus === 'all' ? agents : agents.filter((a) => a.agent_id === focus));
   const peak = burn.values.reduce(
@@ -154,6 +154,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
   const maxSpend = Math.max(1e-9, ...spenders.map((a) => a.spend_usd));
   const tasksTotal = roi?.tasks_total ?? 0;
   const tasksOk = roi?.tasks_succeeded ?? 0;
+  const costPerSuccess = fmtUsd(roi?.cost_per_successful_task_usd ?? 0);
   const running = agents.filter((a) => a.state !== 'killed' && a.state !== 'paused').length;
 
   const halted = agents.length - running;
@@ -439,7 +440,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, margin: '14px 0 16px' }}>
               <div>
                 <div className="stat-label"><MetricHint detail={metric.spend}>Spent</MetricHint></div>
-                <div className="mono" style={{ fontWeight: 700 }}>{fmtUsd(agents.reduce((s, a) => s + a.spend_usd, 0))}</div>
+                <div className="mono" style={{ fontWeight: 700 }}>{fmtUsd(totalSpend)}</div>
               </div>
               <div>
                 <div className="stat-label"><MetricHint detail={metric.wasted}>Wasted in loops</MetricHint></div>
@@ -474,10 +475,12 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
                   <div className="stat-label"><MetricHint detail={metric.unresolved}>Not resolved</MetricHint></div>
                   <div style={{ fontWeight: 700 }}>{Math.max(0, tasksTotal - tasksOk)}</div>
                 </div>
-                <div>
-                  <div className="stat-label"><MetricHint detail={metric.costPerSuccess}>Cost per success</MetricHint></div>
-                  <div className="mono" style={{ fontWeight: 700 }}>{fmtUsd(roi?.cost_per_successful_task_usd ?? 0)}</div>
-                </div>
+                {costPerSuccess !== '$0.00' && (
+                  <div>
+                    <div className="stat-label"><MetricHint detail={metric.costPerSuccess}>Cost per success</MetricHint></div>
+                    <div className="mono" style={{ fontWeight: 700 }}>{costPerSuccess}</div>
+                  </div>
+                )}
               </div>
             </div>
           </section>

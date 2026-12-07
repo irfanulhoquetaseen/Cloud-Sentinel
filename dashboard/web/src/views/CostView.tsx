@@ -237,7 +237,7 @@ export const CostView: React.FC = () => {
                 foot={`${fmtRoi(roiX)} ROI on ${fmtUsd(totalSpend)} of spend · ${data.interventions} ${data.interventions === 1 ? 'intervention' : 'interventions'}`}
               />
               <KpiCard label="Total fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} foot={<span className="muted" style={{ fontSize: 'var(--type-micro-size)' }}>{agentRows.length} agents billed</span>} />
-              <KpiCard label="Cost per success" detail={metric.costPerSuccess} icon={<Target size={15} />} value={fmtUsd(data.cost_per_successful_task_usd)} foot={<span className="muted" style={{ fontSize: 12 }}>{tasksSucceeded} / {tasksTotal} tasks resolved</span>} />
+              {fmtUsd(data.cost_per_successful_task_usd) !== '$0.00' && <KpiCard label="Cost per success" detail={metric.costPerSuccess} icon={<Target size={15} />} value={fmtUsd(data.cost_per_successful_task_usd)} foot={<span className="muted" style={{ fontSize: 12 }}>{tasksSucceeded} / {tasksTotal} tasks resolved</span>} />}
               <KpiCard label="Wasted spend" detail={metric.wasted} icon={<AlertTriangle size={15} />} value={fmtUsd(data.wasted_usd)} foot={<span className="muted" style={{ fontSize: 12 }}>burned in loops</span>} />
             </div>
           </section>

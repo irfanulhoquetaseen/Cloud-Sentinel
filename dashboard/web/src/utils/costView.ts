@@ -1,4 +1,4 @@
-import type { AgentState } from '../api/types';
+import type { AgentState, AgentView } from '../api/types';
 
 /** Pure helpers for the Cost & ROI page. Unit-tested in __tests__/costView.test.ts. */
 
@@ -72,4 +72,9 @@ export function ago(iso: string, now = Date.now()): string {
   if (m < 60) return `${m} min ago`;
   if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
   return `${Math.round(m / 1440)} d ago`;
+}
+
+/** Live fleet spend shared by the sidebar, Fleet KPI and Budget panel. */
+export function fleetSpend(agents: readonly Pick<AgentView, 'spend_usd'>[]): number {
+  return agents.reduce((total, agent) => total + (agent.spend_usd || 0), 0);
 }
