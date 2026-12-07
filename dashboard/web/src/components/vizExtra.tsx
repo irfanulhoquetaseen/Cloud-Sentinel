@@ -41,7 +41,9 @@ export const Lollipop: React.FC<LollipopProps> = ({ points, limit, format, limit
   const innerW = LW - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
   const base = pad.t + innerH;
-  const max = Math.max(1e-9, limit ?? 0, ...points.map((p) => p.value)) * 1.15;
+  const peak = Math.max(1, limit ?? 0, ...points.map((p) => p.value));
+  const step = 10 ** Math.floor(Math.log10(peak / 4));
+  const max = Math.ceil((peak * 1.08) / (4 * step)) * 4 * step;
   const yAt = (v: number) => base - (v / max) * innerH;
   const slot = innerW / points.length;
   const xAt = (i: number) => pad.l + slot * i + slot / 2;
@@ -50,7 +52,7 @@ export const Lollipop: React.FC<LollipopProps> = ({ points, limit, format, limit
 
   return (
     <div ref={boxRef} style={{ position: 'relative' }} data-testid={testId}>
-      <svg viewBox={`0 0 ${LW} ${height}`} role="img" aria-label="Samples against the limit" style={{ width: '100%', height: 'auto', display: 'block' }} onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${LW} ${height}`} role="img" aria-label="Samples against the limit" data-y-min={0} data-y-max={max} style={{ width: '100%', height: 'auto', display: 'block' }} onMouseLeave={() => setHover(null)}>
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={pad.l} x2={LW - pad.r} y1={yAt(t)} y2={yAt(t)} stroke={i === 0 ? 'var(--color-control-border)' : 'var(--color-border)'} />
@@ -61,7 +63,7 @@ export const Lollipop: React.FC<LollipopProps> = ({ points, limit, format, limit
         ))}
         {limit !== undefined && limit !== null && limit > 0 && (
           <g>
-            <line x1={pad.l} x2={LW - pad.r} y1={yAt(limit)} y2={yAt(limit)} stroke="var(--chart-alert)" strokeDasharray="5 5" strokeOpacity="0.7" />
+            <line data-testid={testId ? `${testId}-limit` : undefined} x1={pad.l} x2={LW - pad.r} y1={yAt(limit)} y2={yAt(limit)} stroke="var(--chart-alert)" strokeDasharray="5 5" strokeOpacity="0.7" />
             <rect x={pad.l - 44} y={yAt(limit) - 10} width={42} height={20} rx={6} fill="var(--chart-alert)" />
             <text x={pad.l - 23} y={yAt(limit) + 4} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-on-error)">
               {(limitLabel ?? format)(limit)}
@@ -88,6 +90,7 @@ export const Lollipop: React.FC<LollipopProps> = ({ points, limit, format, limit
                 fill={quiet ? 'var(--chart-grey)' : over ? 'var(--chart-alert)' : isNow ? 'var(--chart-grey)' : 'var(--chart-line)'}
               />
               <circle
+                data-testid={testId && isNow ? `${testId}-latest` : undefined}
                 className="dot-pop"
                 style={{ animationDelay: `${300 + i * 35}ms` }}
                 cx={x}

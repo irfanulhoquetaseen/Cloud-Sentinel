@@ -51,7 +51,7 @@ const STATE_COLORS: Record<string, string> = {
   healthy: 'var(--color-state-healthy)',
   probation: 'var(--color-state-probation)',
   suspicious: 'var(--chart-warning)',
-  paused: 'var(--chart-line)',
+  paused: 'var(--color-state-paused)',
   killed: 'var(--chart-alert)',
 };
 
@@ -224,29 +224,58 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
         }
       />
 
+      {sortedAgents.length > 0 && (
+        <section className="card fleet-breakers" aria-labelledby="fleet-breakers-title">
+          <h2 id="fleet-breakers-title" className="card-title">Breaker status</h2>
+          <ul className="fleet-breaker-list">
+            {sortedAgents.map((agent) => {
+              const stopped = agent.state === 'paused' || agent.state === 'killed';
+              const verdict = agent.last_verdict;
+              const reason = agent.state === 'healthy' ? 'Within baseline' :
+                verdict?.reason || (agent.exact_repeats > 1 ? `Repeated operation ${agent.exact_repeats}×` : 'Reason unavailable');
+              const stateTime = stopped ? verdict?.created_at : agent.updated_at;
+              const timestamp = stateTime ? new Date(stateTime) : null;
+              return (
+                <li key={agent.agent_id} className="fleet-breaker-row">
+                  <strong className="mono">{agent.agent_id.toUpperCase()}</strong>
+                  <StateBadge state={agent.state} />
+                  <span className="fleet-breaker-reason" title={reason}>{reason}</span>
+                  {timestamp && Number.isFinite(timestamp.getTime()) ? (
+                    <time dateTime={timestamp.toISOString()} title={timestamp.toLocaleString()}>
+                      {stopped ? 'Since' : 'Seen'} {timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </time>
+                  ) : <span className="muted">Time unavailable</span>}
+                  <Link className="btn btn-sm" aria-label={`Review ${agent.agent_id}`} to={`/agents/${agent.agent_id}`}>Review</Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <div className="fleet-kpis">
+        <KpiCard
+          testId="kpi-saved"
+          to="/cost"
+          label="Saved" detail={metric.savings}
+          icon={<DollarSign size={15} />}
+          value={fmtUsd(savedShown)}
+          foot={<span title={metric.roi}>{fmtRoi(totalSpend > 0 ? totalSaved / totalSpend : 0)}× return on {fmtUsd(totalSpend)} spent</span>}
+        />
+        <KpiCard to="/cost" label="Spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} spark={spendSeries} />
+        <KpiCard label="Burn rate" detail={metric.burn} icon={<Activity size={15} />} value={<>{fmtUsd(totalBurnRate, 'rate')}<wbr /><span className="kpi-unit">/min</span></>} spark={usdSeries} />
+        <KpiCard
+          to="/incidents"
+          label="Interventions" detail={metric.interventions}
+          icon={<ShieldAlert size={15} />}
+          value={interventions}
+          foot={<span className="muted" title={metric.held}>{roi?.tool_calls_held || 0} held at the gate</span>}
+        />
+      </div>
+
       <div className="bento" style={{ alignItems: 'start' }}>
         {/* ── left column ── */}
         <div className="col-span-8" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
-          <div className="fleet-kpis">
-            <KpiCard
-              testId="kpi-saved"
-              to="/cost"
-              label="Total $ saved" detail={metric.savings}
-              icon={<DollarSign size={15} />}
-              value={fmtUsd(savedShown)}
-              foot={<span title={metric.roi}>{fmtRoi(totalSpend > 0 ? totalSaved / totalSpend : 0)}× return on {fmtUsd(totalSpend)} spent</span>}
-            />
-            <KpiCard to="/cost" label="Fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} spark={spendSeries} />
-            <KpiCard label="Burn rate" detail={metric.burn} icon={<Activity size={15} />} value={<>{fmtUsd(totalBurnRate, 'rate')}<wbr /><span className="kpi-unit">/min</span></>} spark={usdSeries} />
-            <KpiCard
-              to="/incidents"
-              label="Interventions" detail={metric.interventions}
-              icon={<ShieldAlert size={15} />}
-              value={interventions}
-              foot={<span className="muted" title={metric.held}>{roi?.tool_calls_held || 0} held at the gate</span>}
-            />
-          </div>
-
           <section className="card card-pad" aria-label="Token burn against the limit">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
               <div>
@@ -398,7 +427,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
         {/* ── right column ── */}
         <div className="col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
           <section className="card card-pad" aria-label="Budget">
-            <CardHeader title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Wallet size={16} color="var(--color-accent-text)" /> Budget</span>} to="/cost" toLabel="Open cost and ROI" />
+            <CardHeader title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Wallet size={16} /> {halted} {halted === 1 ? 'agent halted' : 'agents halted'}</span>} sub="Fleet budget" to="/cost" toLabel="Open cost and ROI" />
             <div className="stat-label"><MetricHint detail={metric.budgetLeft}>Left to spend across the fleet</MetricHint></div>
             <div className="mono" style={{ fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em', margin: '2px 0 10px' }}>{fmtUsd(budgetLeft)}</div>
             {spendSeries.length > 1 && <MiniSpark data={spendSeries} color="var(--chart-line)" id="budget-spend" height={56} />}
@@ -424,9 +453,6 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
               </button>
             ) : agents.length > 0 && halted === 0 && (
               <p className="muted fleet-budget-status">Every agent is under 80% of its budget</p>
-            )}
-            {halted > 0 && (
-              <p className="muted fleet-budget-status">{halted} {halted === 1 ? 'agent is' : 'agents are'} halted</p>
             )}
           </section>
 
