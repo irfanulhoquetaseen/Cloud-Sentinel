@@ -285,7 +285,7 @@ export const IncidentsView: React.FC = () => {
                 <div>
                   <div className="kpi-label"><MetricHint detail={metric.burn}>$/MIN</MetricHint></div>
                   <div className="tabular-nums" style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, marginTop: 4 }}>
-                    {fmtUsd(snap.usd_per_min)}
+                    {fmtUsd(snap.usd_per_min, 'rate')}
                   </div>
                 </div>
                 <div>

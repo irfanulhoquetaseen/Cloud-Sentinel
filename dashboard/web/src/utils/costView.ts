@@ -3,10 +3,14 @@ import type { AgentState } from '../api/types';
 /** Pure helpers for the Cost & ROI page. Unit-tested in __tests__/costView.test.ts. */
 
 /** Standard dashboard currency formatting for amounts and rates. */
-export function fmtUsd(value: number | null | undefined): string {
+export function fmtUsd(value: number | null | undefined, kind: 'amount' | 'rate' = 'amount'): string {
   if (value == null || !Number.isFinite(value)) return '—';
   const magnitude = Math.abs(value);
-  return `${value < 0 ? '-' : ''}$${magnitude.toFixed(magnitude < 1 ? 4 : 2)}`;
+  const sign = value < 0 ? '-' : '';
+  if (kind === 'rate') return `${sign}$${magnitude.toFixed(4)}`;
+  if (magnitude >= 1e6) return `${sign}$${(magnitude / 1e6).toFixed(1)}M`;
+  if (magnitude >= 1e3) return `${sign}$${(magnitude / 1e3).toFixed(1)}k`;
+  return `${sign}$${magnitude.toFixed(2)}`;
 }
 
 /** "1,696×" for big returns, "12.4×" for small ones. */

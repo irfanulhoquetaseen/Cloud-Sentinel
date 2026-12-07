@@ -13,7 +13,7 @@ const TONE_COLOR: Record<RunwayTone, string> = {
 };
 /** The bar shows how much budget is gone: red only when nearly spent, grey once the breaker stopped the agent. */
 const barColor = (pct: number, tone: RunwayTone): string =>
-  tone === 'stopped' ? 'var(--color-text-muted)' : pct >= 90 ? 'var(--color-state-killed)' : pct >= 70 ? 'var(--color-state-suspicious)' : 'var(--chart-violet)';
+  tone === 'stopped' ? 'var(--color-text-muted)' : pct >= 90 ? 'var(--color-state-killed)' : pct >= 70 ? 'var(--color-state-suspicious)' : 'var(--chart-line)';
 
 const Bar: React.FC<{ frac: number; color: string; height?: number }> = ({ frac, color, height = 8 }) => (
   <span style={{ display: 'block', width: '100%', height, borderRadius: height, background: 'var(--color-fill)' }}>
@@ -70,14 +70,14 @@ export const SavingsPanel: React.FC<{ roi: RoiReport; actions: ActionRow[] }> = 
             <MetricHint detail={metric.avoidedProjection}>Without Cloud-Sentinel</MetricHint>
             <strong>{fmtUsd(cmp.wouldHave)}</strong>
           </div>
-          <Bar frac={cmp.wouldHave > 0 ? 1 : 0} color="var(--chart-indigo)" height={14} />
+          <Bar frac={cmp.wouldHave > 0 ? 1 : 0} color="var(--chart-strong)" height={14} />
         </div>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
             <MetricHint detail={metric.spend}>What was actually spent</MetricHint>
             <strong>{fmtUsd(cmp.actual)}</strong>
           </div>
-          <Bar frac={cmp.wouldHave > 0 ? cmp.actual / cmp.wouldHave : 0} color="var(--chart-cyan)" height={14} />
+          <Bar frac={cmp.wouldHave > 0 ? cmp.actual / cmp.wouldHave : 0} color="var(--chart-soft)" height={14} />
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
           {cmp.saved > 0

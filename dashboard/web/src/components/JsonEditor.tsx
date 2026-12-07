@@ -137,7 +137,7 @@ export const JsonEditor: React.FC<JsonEditorProps> = ({
               fontSize: 'var(--type-micro-size)',
               fontFamily: 'var(--font-code)',
               backgroundColor: 'var(--color-surface)',
-              color: error ? 'var(--color-text-muted)' : 'var(--color-telemetry-cyan)',
+              color: error ? 'var(--color-text-muted)' : 'var(--color-telemetry-secondary)',
               border: '1px solid var(--color-border)',
               cursor: error ? 'not-allowed' : undefined,
               opacity: error ? 0.5 : 1,

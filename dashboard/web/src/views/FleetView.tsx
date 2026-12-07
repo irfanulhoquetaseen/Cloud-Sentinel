@@ -9,7 +9,7 @@ import { Panel } from '../components/Panel';
 import { MetricHint, metric } from '../components/MetricHint';
 import { StateBadge } from '../components/StateBadge';
 import { MiniSpark, fmtCompact } from '../components/charts';
-import { CardHeader, HeroCard, KpiCard, PageHeader, Segmented, deltaPct, greeting, ago } from '../components/ui';
+import { CardHeader, KpiCard, PageHeader, Segmented, ago } from '../components/ui';
 import { Lollipop, StageBars, TickGauge, downsample } from '../components/vizExtra';
 import { aggregateField } from '../utils/burn';
 import { livePoll } from '../utils/live';
@@ -50,9 +50,9 @@ const WINDOWS = [
 const STATE_COLORS: Record<string, string> = {
   healthy: 'var(--color-state-healthy)',
   probation: 'var(--color-state-probation)',
-  suspicious: 'var(--chart-amber)',
-  paused: 'var(--chart-violet)',
-  killed: 'var(--chart-red)',
+  suspicious: 'var(--chart-warning)',
+  paused: 'var(--chart-line)',
+  killed: 'var(--chart-alert)',
 };
 
 function useFleetQueries(minutes: number) {
@@ -182,10 +182,10 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
           {tok(agent.tokens_per_min)}
           {median ? <span className="sub" title={metric.baseline}>{(agent.tokens_per_min / median).toFixed(1)}× normal</span> : null}
         </td>
-        <td style={{ minWidth: 150 }}>
+        <td className="mono" style={{ minWidth: 150 }}>
           {fmtUsd(agent.spend_usd)} <span className="muted">/ {fmtUsd(agent.budget_usd)}</span>
-          <span style={{ display: 'block', height: 4, borderRadius: 2, background: 'var(--color-fill)', marginTop: 6 }}>
-            <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 2, width: `${Math.min(100, ratio * 100)}%`, background: ratio >= 0.8 ? 'var(--chart-red)' : 'var(--chart-violet)' }} />
+          <span style={{ display: 'block', height: 4, borderRadius: 'var(--radius-indicator)', background: 'var(--color-fill)', marginTop: 6 }}>
+            <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 'var(--radius-indicator)', width: `${Math.min(100, ratio * 100)}%`, background: ratio >= 0.8 ? 'var(--chart-alert)' : 'var(--chart-line)' }} />
           </span>
         </td>
         <td className="num" style={{ color: agent.loop_score >= 0.4 ? 'var(--color-state-killed)' : undefined }}>
@@ -206,12 +206,11 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', width: '100%' }}>
       <PageHeader
-        eyebrow={`${greeting()}, operator`}
         title="Fleet Telemetry Control"
         summary={<>
-          <MetricHint detail={metric.savings}>{fmtUsd(totalSaved)} saved</MetricHint> by <MetricHint detail={metric.interventions}>{interventions} {interventions === 1 ? 'intervention' : 'interventions'}</MetricHint>
-          {' · '}<MetricHint detail={metric.fleetSize}>{running} of {agents.length} agents running</MetricHint>
-          {' · '}<MetricHint detail={metric.held}>{pending.length} waiting for a human</MetricHint>.
+          <MetricHint inline detail={metric.savings}><span className="mono">{fmtUsd(totalSaved)}</span></MetricHint> saved by <MetricHint inline detail={metric.interventions}><span className="mono">{interventions}</span></MetricHint> {interventions === 1 ? 'intervention' : 'interventions'}
+          {' · '}<MetricHint inline detail={metric.fleetSize}><span className="mono">{running} of {agents.length}</span></MetricHint> agents running
+          {' · '}<MetricHint inline detail={metric.held}><span className="mono">{pending.length}</span></MetricHint> waiting for a human.
         </>}
         actions={
           <>
@@ -229,23 +228,22 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
         {/* ── left column ── */}
         <div className="col-span-8" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
           <div className="fleet-kpis">
-            <HeroCard
+            <KpiCard
               testId="kpi-saved"
               to="/cost"
               label="Total $ saved" detail={metric.savings}
               icon={<DollarSign size={15} />}
               value={fmtUsd(savedShown)}
               foot={<span title={metric.roi}>{fmtRoi(totalSpend > 0 ? totalSaved / totalSpend : 0)}× return on {fmtUsd(totalSpend)} spent</span>}
-              progress={totalSaved + totalSpend > 0 ? totalSaved / (totalSaved + totalSpend) : 0}
             />
-            <KpiCard to="/cost" label="Fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} spark={spendSeries} delta={deltaPct(spendSeries)} goodWhenUp={false} />
-            <KpiCard label="Burn rate" detail={metric.burn} icon={<Activity size={15} />} value={<>{fmtUsd(totalBurnRate)}<wbr /><span className="kpi-unit">/min</span></>} spark={usdSeries} delta={deltaPct(usdSeries)} goodWhenUp={false} />
+            <KpiCard to="/cost" label="Fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} spark={spendSeries} />
+            <KpiCard label="Burn rate" detail={metric.burn} icon={<Activity size={15} />} value={<>{fmtUsd(totalBurnRate, 'rate')}<wbr /><span className="kpi-unit">/min</span></>} spark={usdSeries} />
             <KpiCard
               to="/incidents"
               label="Interventions" detail={metric.interventions}
               icon={<ShieldAlert size={15} />}
               value={interventions}
-              foot={<span className="chip" style={{ background: 'var(--color-fill)', color: 'var(--color-text-secondary)' }} title={metric.held}>{roi?.tool_calls_held || 0} held at the gate</span>}
+              foot={<span className="muted" title={metric.held}>{roi?.tool_calls_held || 0} held at the gate</span>}
             />
           </div>
 
@@ -279,7 +277,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {['all', ...agents.map((a) => a.agent_id)].map((id) => (
                   <button key={id} type="button" className="filter-chip" aria-pressed={focus === id} aria-label={`Show ${id === 'all' ? 'all agents' : id}`} onClick={() => setFocus(id)}>
-                    {id === 'all' ? 'All' : <><span style={{ width: 8, height: 8, borderRadius: 3, background: STATE_COLORS[agents.find((a) => a.agent_id === id)?.state ?? 'healthy'] }} />{id.toUpperCase()}</>}
+                    {id === 'all' ? 'All' : <><span style={{ width: 8, height: 8, borderRadius: 'var(--radius-indicator)', background: STATE_COLORS[agents.find((a) => a.agent_id === id)?.state ?? 'healthy'] }} />{id.toUpperCase()}</>}
                   </button>
                 ))}
               </div>
@@ -322,12 +320,12 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
                       <span style={{ fontWeight: 600 }}>{a.agent_id.toUpperCase()}</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span className="muted" style={{ fontSize: 12 }}><MetricHint detail={metric.tokenRate}>{tok(a.tokens_per_min)} tokens/min</MetricHint></span>
-                        <span style={{ width: 56, height: 3, borderRadius: 2, background: 'var(--color-fill)' }}>
-                          <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 2, width: `${(a.spend_usd / maxSpend) * 100}%`, background: 'var(--chart-violet)' }} />
+                        <span style={{ width: 56, height: 3, borderRadius: 'var(--radius-indicator)', background: 'var(--color-fill)' }}>
+                          <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 'var(--radius-indicator)', width: `${(a.spend_usd / maxSpend) * 100}%`, background: 'var(--chart-line)' }} />
                         </span>
                       </span>
                     </span>
-                    <span style={{ fontWeight: 700 }}>{fmtUsd(a.spend_usd)}</span>
+                    <span className="mono" style={{ fontWeight: 700 }}>{fmtUsd(a.spend_usd)}</span>
                   </li>
                 ))}
               </ol>
@@ -402,16 +400,16 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
           <section className="card card-pad" aria-label="Budget">
             <CardHeader title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Wallet size={16} color="var(--color-accent-text)" /> Budget</span>} to="/cost" toLabel="Open cost and ROI" />
             <div className="stat-label"><MetricHint detail={metric.budgetLeft}>Left to spend across the fleet</MetricHint></div>
-            <div style={{ fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em', margin: '2px 0 10px' }}>{fmtUsd(budgetLeft)}</div>
-            {spendSeries.length > 1 && <MiniSpark data={spendSeries} color="var(--chart-violet)" id="budget-spend" height={56} />}
+            <div className="mono" style={{ fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em', margin: '2px 0 10px' }}>{fmtUsd(budgetLeft)}</div>
+            {spendSeries.length > 1 && <MiniSpark data={spendSeries} color="var(--chart-line)" id="budget-spend" height={56} />}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, margin: '14px 0 16px' }}>
               <div>
                 <div className="stat-label"><MetricHint detail={metric.spend}>Spent</MetricHint></div>
-                <div style={{ fontWeight: 700 }}>{fmtUsd(agents.reduce((s, a) => s + a.spend_usd, 0))}</div>
+                <div className="mono" style={{ fontWeight: 700 }}>{fmtUsd(agents.reduce((s, a) => s + a.spend_usd, 0))}</div>
               </div>
               <div>
                 <div className="stat-label"><MetricHint detail={metric.wasted}>Wasted in loops</MetricHint></div>
-                <div style={{ fontWeight: 700 }}>{fmtUsd(roi?.wasted_usd ?? 0)}</div>
+                <div className="mono" style={{ fontWeight: 700 }}>{fmtUsd(roi?.wasted_usd ?? 0)}</div>
               </div>
             </div>
             <Link to="/cost" className="btn-primary btn-block">
@@ -447,7 +445,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
                 </div>
                 <div>
                   <div className="stat-label"><MetricHint detail={metric.costPerSuccess}>Cost per success</MetricHint></div>
-                  <div style={{ fontWeight: 700 }}>{fmtUsd(roi?.cost_per_successful_task_usd ?? 0)}</div>
+                  <div className="mono" style={{ fontWeight: 700 }}>{fmtUsd(roi?.cost_per_successful_task_usd ?? 0)}</div>
                 </div>
               </div>
             </div>
@@ -463,7 +461,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
                   const d = new Date(p.at);
                   return (
                     <li key={`${p.kind}-${p.id}`} style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: 12 }}>
-                      <span style={{ width: 44, height: 48, borderRadius: 12, boxShadow: 'var(--ring)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderLeft: '3px solid var(--color-accent)' }}>
+                      <span style={{ width: 44, height: 48, borderRadius: 'var(--radius-md)', boxShadow: 'var(--ring)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderLeft: '3px solid var(--color-accent)' }}>
                         <strong style={{ fontSize: 14 }}>{Number.isFinite(d.getTime()) ? d.getHours().toString().padStart(2, '0') : '--'}</strong>
                         <span className="muted" style={{ fontSize: 10.5 }}>{Number.isFinite(d.getTime()) ? `:${d.getMinutes().toString().padStart(2, '0')}` : ''}</span>
                       </span>

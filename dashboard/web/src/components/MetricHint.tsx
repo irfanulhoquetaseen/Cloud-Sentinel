@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react';
 import { useEffect, useId, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -107,7 +108,11 @@ export function useMetricTooltip(detail: string) {
   };
 }
 
-export function MetricHint({ children, detail }: { children: ReactNode; detail: string }) {
+export function MetricHint({ children, detail, inline = false }: { children: ReactNode; detail: string; inline?: boolean }) {
   const { trigger, tooltip } = useMetricTooltip(detail);
-  return <span className="metric-hint" tabIndex={0} {...trigger}>{children}{tooltip}</span>;
+  return (
+    <span className={inline ? 'metric-hint metric-hint-inline' : 'metric-hint'} tabIndex={0} {...trigger}>
+      {children}{!inline && <Info aria-hidden="true" className="metric-info" size={13} />}{tooltip}
+    </span>
+  );
 }
