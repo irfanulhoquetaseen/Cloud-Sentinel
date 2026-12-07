@@ -81,14 +81,14 @@ export const AgentCard: React.FC<AgentCardProps> = ({ agent, onClick, className 
     ? 'var(--color-state-killed)'
     : isWarning
     ? 'var(--color-state-suspicious)'
-    : 'var(--chart-violet)';
+    : 'var(--chart-line)';
   const sparklineColor = isCritical
     ? 'var(--color-state-killed)'
     : isWarning
     ? 'var(--color-state-suspicious)'
     : agent.loop_score >= 0.4
     ? 'var(--color-state-suspicious)'
-    : 'var(--chart-indigo)';
+    : 'var(--chart-strong)';
 
   // Loop score
   const loopScore = Math.max(0, Math.min(1, agent.loop_score));
@@ -230,7 +230,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({ agent, onClick, className 
                 marginTop: '2px',
               }}
             >
-              {fmtUsd(agent.usd_per_min)}
+              {fmtUsd(agent.usd_per_min, 'rate')}
               <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 400 }}>
                 /min
               </span>
@@ -272,13 +272,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({ agent, onClick, className 
             style={{ width: '100%', height: '100%', overflow: 'visible' }}
             aria-hidden="true"
           >
-            <defs>
-              <linearGradient id={`grad-${agent.agent_id}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={sparklineColor} stopOpacity="0.34" />
-                <stop offset="100%" stopColor={sparklineColor} stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path d={sparkline.areaPath} fill={`url(#grad-${agent.agent_id})`} />
+
+            <path d={sparkline.areaPath} fill={sparklineColor} fillOpacity={0.12} />
             <path
               d={sparkline.linePath}
               fill="none"

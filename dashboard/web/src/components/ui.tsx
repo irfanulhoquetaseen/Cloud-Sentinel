@@ -1,7 +1,7 @@
 import React from 'react';
 import { metric, useMetricTooltip } from './MetricHint';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Info } from 'lucide-react';
 import { MiniSpark } from './charts';
 
 /** Shared layout pieces: page header, card header, segmented control, tabs, KPI cards, rings. */
@@ -147,7 +147,7 @@ export const KpiCard: React.FC<{
   <Wrap to={to} label={label} detail={detail} className={`card card-pad ${to ? 'card-hover' : ''}`} testId={testId} style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <span style={{ color: 'var(--color-accent-text)', display: 'inline-flex' }}>{icon}</span>
-      <span className="kpi-label">{label}</span>
+      <span className="kpi-label">{label}<Info aria-hidden="true" className="metric-info" size={13} /></span>
     </div>
     <div className="kpi-value tabular-nums">{value}</div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 'auto' }}>
@@ -155,53 +155,10 @@ export const KpiCard: React.FC<{
       {foot}
       {spark && spark.length > 1 && (
         <div style={{ flex: 1, minWidth: 0 }}>
-          <MiniSpark data={spark} color="var(--chart-violet)" id={`kpi-${label.replace(/\W/g, '')}`} height={26} />
+          <MiniSpark data={spark} color="var(--chart-line)" id={`kpi-${label.replace(/\W/g, '')}`} height={26} />
         </div>
       )}
     </div>
-  </Wrap>
-);
-
-/** The solid accent card (the one number that matters most). */
-export const HeroCard: React.FC<{
-  label: string;
-  detail: string;
-  icon: React.ReactNode;
-  value: React.ReactNode;
-  foot: React.ReactNode;
-  progress?: number; // 0..1
-  to?: string;
-  testId?: string;
-}> = ({ label, detail, icon, value, foot, progress, to, testId }) => (
-  <Wrap
-    to={to}
-    label={label}
-    detail={detail}
-    testId={testId}
-    className={to ? 'card-hover' : ''}
-    style={{
-      background: 'var(--color-text-primary)',
-      color: 'var(--color-surface)',
-      borderRadius: 'var(--radius-lg)',
-      padding: 'var(--space-6)',
-      boxShadow: 'var(--shadow-card)',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 10,
-      minWidth: 0,
-    }}
-  >
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--type-body-sm-size)', fontWeight: 600 }}>
-      {icon}
-      {label}
-    </div>
-    <div className="tabular-nums" style={{ fontSize: 'var(--type-metric-size)', lineHeight: 1.08, fontWeight: 600, letterSpacing: '-0.02em' }}>{value}</div>
-    <div style={{ fontSize: 'var(--type-micro-size)', fontWeight: 600, opacity: 0.92 }}>{foot}</div>
-    {progress !== undefined && (
-      <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.28)', overflow: 'hidden', marginTop: 4 }}>
-        <div className="meter-fill" style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%`, height: '100%', background: 'var(--color-surface)', borderRadius: 2 }} />
-      </div>
-    )}
   </Wrap>
 );
 

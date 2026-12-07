@@ -5,11 +5,15 @@ describe('fmtUsd', () => {
   it('uses four decimals below $1 and two from $1 onward', () => {
     expect(fmtUsd(132.12)).toBe('$132.12');
     expect(fmtUsd(0.0779)).toBe('$0.0779');
-    expect(fmtUsd(0.0021)).toBe('$0.0021');
-    expect(fmtUsd(12500)).toBe('$12500.00');
-    expect(fmtUsd(0)).toBe('$0.0000');
+    expect(fmtUsd(0.0021)).toBe('$0.00');
+    expect(fmtUsd(12500)).toBe('$12.5k');
+    expect(fmtUsd(0)).toBe('$0.00');
     expect(fmtUsd(1)).toBe('$1.00');
-    expect(fmtUsd(-0.0021)).toBe('-$0.0021');
+    expect(fmtUsd(-1.25)).toBe('-$1.25');
+    expect(fmtUsd(-6200)).toBe('-$6.2k');
+    expect(fmtUsd(0, 'rate')).toBe('$0.0000');
+    expect(fmtUsd(0.0021, 'rate')).toBe('$0.0021');
+    expect(fmtUsd(-0.0021, 'rate')).toBe('-$0.0021');
     expect(fmtUsd(null)).toBe('—');
   });
 });

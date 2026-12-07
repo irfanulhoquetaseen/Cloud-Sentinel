@@ -60,13 +60,13 @@ export const LeftNav: React.FC<{ health?: HealthResponse }> = ({ health }) => {
         </button>
       </div>
       {collapsed && (
-        <button type="button" className="corner-btn" aria-label="Expand sidebar" onClick={() => setCollapsed(false)} style={{ borderRadius: 10, alignSelf: 'center', marginBottom: 6 }}>
+        <button type="button" className="corner-btn" aria-label="Expand sidebar" onClick={() => setCollapsed(false)} style={{ borderRadius: 'var(--radius-md)', alignSelf: 'center', marginBottom: 6 }}>
           <Menu size={16} />
         </button>
       )}
 
       {isDemo && (
-        <button type="button" className="btn" aria-label={collapsed ? 'Run the 3 AM demo' : undefined} aria-expanded={demoOpen} onClick={() => setDemoOpen((o) => !o)} style={{ height: 44, borderRadius: 14, justifyContent: collapsed ? 'center' : 'flex-start' }}>
+        <button type="button" className="btn" aria-label={collapsed ? 'Run the 3 AM demo' : undefined} aria-expanded={demoOpen} onClick={() => setDemoOpen((o) => !o)} style={{ height: 44, borderRadius: 'var(--radius-md)', justifyContent: collapsed ? 'center' : 'flex-start' }}>
           <Play size={15} color="var(--color-accent)" fill="var(--color-accent)" />
           <span className="sb-hide" style={{ flex: 1, textAlign: 'left' }}>Run the 3 AM demo</span>
         </button>

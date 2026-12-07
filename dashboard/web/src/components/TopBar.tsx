@@ -123,7 +123,7 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
                 aria-selected={i === active}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => go(r.to)}
-                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 10px', borderRadius: 10, background: i === active ? 'var(--color-fill)' : 'transparent', fontSize: 13.5, fontWeight: 600, textAlign: 'left' }}
+                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 10px', borderRadius: 'var(--radius-md)', background: i === active ? 'var(--color-fill)' : 'transparent', fontSize: 13.5, fontWeight: 600, textAlign: 'left' }}
               >
                 {r.label}
                 <span className="muted" style={{ fontSize: 12 }}>{r.kind === 'agent' ? 'Agent' : 'Page'}</span>
@@ -146,10 +146,10 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
       )}
 
       <ThemeToggle />
-      <Link to="/approvals" aria-label={`Approvals: ${pending} waiting`} className="corner-btn" style={{ width: 42, height: 42, borderRadius: 13, background: 'var(--color-surface)', boxShadow: 'var(--ring)', position: 'relative' }}>
+      <Link to="/approvals" aria-label={`Approvals: ${pending} waiting`} className="corner-btn" style={{ width: 42, height: 42, borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', boxShadow: 'var(--ring)', position: 'relative' }}>
         <Bell size={17} />
         {pending > 0 && (
-          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: 'var(--color-accent)', color: 'var(--color-action-ink)', fontSize: 10.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--color-canvas)' }}>
+          <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 'var(--radius-md)', background: 'var(--color-accent)', color: 'var(--color-action-ink)', fontSize: 10.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--color-canvas)' }}>
             {pending}
           </span>
         )}
@@ -161,7 +161,7 @@ export const TopBar: React.FC<{ health?: HealthResponse }> = ({ health }) => {
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, height: 42, padding: '0 12px 0 6px', borderRadius: 14, background: 'var(--color-surface)', boxShadow: 'var(--ring)', textAlign: 'left' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 10, height: 42, padding: '0 12px 0 6px', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', boxShadow: 'var(--ring)', textAlign: 'left' }}
         >
           <span className="avatar" aria-hidden="true">OP</span>
           <span style={{ lineHeight: 1.15 }}>

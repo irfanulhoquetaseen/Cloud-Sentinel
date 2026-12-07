@@ -5,7 +5,7 @@ import { DollarSign, Download, ChevronRight, Coins, Target, AlertTriangle } from
 import { api } from '../api/client';
 import { Panel } from '../components/Panel';
 import { MetricHint, metric } from '../components/MetricHint';
-import { CardHeader, HeroCard, KpiCard, PageHeader, Tabs } from '../components/ui';
+import { CardHeader, KpiCard, PageHeader, Tabs } from '../components/ui';
 import { Heatmap } from '../components/vizExtra';
 import { burnHeatmap } from '../utils/burn';
 import { fmtCompact } from '../components/charts';
@@ -31,7 +31,7 @@ const Formula: React.FC<{ text: string }> = ({ text }) => {
         fontFamily: 'var(--font-mono)',
         fontSize: 12,
         padding: '4px 9px',
-        borderRadius: 4,
+        borderRadius: 'var(--radius-indicator)',
         background: 'var(--color-fill)',
         border: '1px solid var(--color-border)',
         whiteSpace: 'nowrap',
@@ -89,14 +89,14 @@ const MethodRow: React.FC<MethodRowProps> = ({ title, formula, detail, usd, shar
         <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: 13, color }}>{title}</span>
         <Formula text={formula} />
         <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ flex: 1, height: 4, background: 'var(--color-border)', borderRadius: 2 }}>
+          <span style={{ flex: 1, height: 4, background: 'var(--color-border)', borderRadius: 'var(--radius-indicator)' }}>
             <span
               style={{
                 display: 'block',
                 height: '100%',
                 width: `${Math.max(share > 0 ? 1.5 : 0, share * 100)}%`,
                 background: color,
-                borderRadius: 2,
+                borderRadius: 'var(--radius-indicator)',
               }}
             />
           </span>
@@ -229,13 +229,12 @@ export const CostView: React.FC = () => {
           <section aria-label="Economic Return Summary" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 className="kpi-label">Economic Return Summary</h2>
             <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr 1fr', gap: 18 }}>
-              <HeroCard
+              <KpiCard
                 testId="roi-badge"
                 label="Total value saved" detail={metric.savings}
                 icon={<DollarSign size={15} />}
                 value={fmtUsd(savedShown)}
                 foot={`${fmtRoi(roiX)} ROI on ${fmtUsd(totalSpend)} of spend · ${data.interventions} ${data.interventions === 1 ? 'intervention' : 'interventions'}`}
-                progress={totalSaved + totalSpend > 0 ? totalSaved / (totalSaved + totalSpend) : 0}
               />
               <KpiCard label="Total fleet spend" detail={metric.spend} icon={<Coins size={15} />} value={fmtUsd(totalSpend)} foot={<span className="muted" style={{ fontSize: 'var(--type-micro-size)' }}>{agentRows.length} agents billed</span>} />
               <KpiCard label="Cost per success" detail={metric.costPerSuccess} icon={<Target size={15} />} value={fmtUsd(data.cost_per_successful_task_usd)} foot={<span className="muted" style={{ fontSize: 12 }}>{tasksSucceeded} / {tasksTotal} tasks resolved</span>} />
@@ -283,8 +282,8 @@ export const CostView: React.FC = () => {
                           <td className="num muted">{fmtUsd(r.cps)}</td>
                           <td style={{ minWidth: 170 }}>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <span style={{ flex: 1, height: 5, borderRadius: 3, background: 'var(--color-fill)' }}>
-                                <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 3, width: `${Math.min(100, pct * 100)}%`, background: pct >= 0.8 ? 'var(--chart-red)' : 'var(--chart-violet)' }} />
+                              <span style={{ flex: 1, height: 5, borderRadius: 'var(--radius-indicator)', background: 'var(--color-fill)' }}>
+                                <span className="meter-fill" style={{ display: 'block', height: '100%', borderRadius: 'var(--radius-indicator)', width: `${Math.min(100, pct * 100)}%`, background: pct >= 0.8 ? 'var(--chart-alert)' : 'var(--chart-line)' }} />
                               </span>
                               <span style={{ fontSize: 12, width: 38, textAlign: 'right', color: pct >= 0.8 ? 'var(--color-state-killed)' : 'var(--color-state-healthy)' }}>{Math.round(pct * 100)}%</span>
                             </span>

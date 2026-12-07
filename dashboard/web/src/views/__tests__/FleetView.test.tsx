@@ -155,7 +155,7 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
 
       // Check Bento KPI metrics
       await waitFor(() => {
-        expect(screen.getByText('$142.50')).toBeInTheDocument();
+        expect(screen.getByTestId('kpi-saved')).toHaveTextContent('$142.50');
       });
       expect(screen.getByRole('link', { name: /^Fleet spend/ })).toHaveTextContent('$1.17');
 
@@ -206,7 +206,7 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
         vi.spyOn(api, 'getFleet').mockResolvedValue({ agents: [mockAgents[0]] });
         vi.spyOn(api, 'getRoi').mockResolvedValue({ ...mockRoi, interventions: count });
         render(<FleetView />, { wrapper: createWrapper() });
-        expect(await screen.findByText(copy, { exact: true, selector: '.page-summary span' })).toBeVisible();
+        await waitFor(() => expect(document.querySelector('.page-summary')).toHaveTextContent(copy));
         expect(screen.getByText('Every agent is under 80% of its budget')).toBeVisible();
       },
     );

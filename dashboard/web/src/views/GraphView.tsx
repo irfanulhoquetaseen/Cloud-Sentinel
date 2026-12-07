@@ -11,9 +11,9 @@ import { livePoll } from '../utils/live';
 import { cyclicEdges, edgeWidth, layoutGraph } from '../utils/fleetGraph';
 
 const KIND_BORDER: Record<string, string> = {
-  agent: 'var(--chart-indigo)',
-  tool: 'var(--chart-amber)',
-  model: 'var(--chart-cyan)',
+  agent: 'var(--chart-strong)',
+  tool: 'var(--chart-warning)',
+  model: 'var(--chart-soft)',
 };
 
 export const GraphView: React.FC = () => {
