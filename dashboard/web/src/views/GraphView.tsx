@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ReactFlow, MarkerType, Position, useNodesInitialized, useReactFlow, type Edge, type Node } from '@xyflow/react';
+import { ReactFlow, MarkerType, Position, useNodesInitialized, useReactFlow, useStore, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Network } from 'lucide-react';
 import type { AgentState } from '../api/types';
@@ -14,20 +14,14 @@ import { cyclicEdges, edgeWidth, layoutGraph } from '../utils/fleetGraph';
 const FIT = { padding: 0.16, maxZoom: 1.2 };
 
 function FitGraph({ topology }: { topology: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
   const { fitView } = useReactFlow();
   const initialized = useNodesInitialized();
+  const width = useStore((state) => state.width);
+  const height = useStore((state) => state.height);
   useEffect(() => {
-    const canvas = ref.current?.closest('.react-flow');
-    if (!initialized || !canvas) return;
-    const fit = () => { void fitView(FIT); };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [fitView, initialized, topology]);
-  return <span ref={ref} hidden />;
+    if (initialized && width > 0 && height > 0) void fitView(FIT);
+  }, [fitView, height, initialized, topology, width]);
+  return null;
 }
 
 export const GraphView: React.FC = () => {

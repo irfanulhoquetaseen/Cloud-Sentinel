@@ -87,3 +87,33 @@ test.describe('Keyboard-only run', () => {
     await page.keyboard.press('k');
   });
 });
+
+test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route('**/v1/graph?*', (route) => route.fulfill({
+    json: {
+      nodes: [
+        { id: 'alpha', kind: 'agent', label: 'alpha' },
+        { id: 'tool:orders', kind: 'tool', label: 'orders' },
+        { id: 'model:demo', kind: 'model', label: 'demo' },
+      ],
+      edges: [{ source: 'alpha', target: 'tool:orders', count: 35, in_cycle: true }],
+    },
+  }));
+  await page.goto('/graph');
+  const canvas = page.getByTestId('fleet-graph-canvas');
+  await expect(canvas.getByText('35 calls', { exact: true })).toBeVisible();
+  await expect(canvas.locator('.react-flow__edge-path').first()).toHaveCSS('stroke-dasharray', '7px, 4px');
+  await expect(canvas.getByText('beta', { exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 960, height: 800 });
+  await expect.poll(() => canvas.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const nodes = [...element.querySelectorAll('.react-flow__node')];
+    return nodes.length > 0 && nodes.every((node) => {
+      const rect = node.getBoundingClientRect();
+      return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+        && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
+    });
+  })).toBe(true);
+});
