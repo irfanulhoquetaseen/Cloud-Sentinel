@@ -1,5 +1,19 @@
 # OR-4 release check
 
+## Main-base maintenance — 8 December 2026
+
+Updated 2026-12-08T01:21:13+06:00 (Asia/Dhaka). PR #77 now targets **`main` in Taseen's fork**. Merged `origin/main` at `cf52f6132491766f156c0a16ec711b7f6d2731ce` into `orin/release-check`, producing branch snapshot `88b66976b171a6743541b3df6cf868e0376d016b`. No push or merge into main, PR merge, deploy or official-repository operation was performed. Authored changes remain only in `eval/RELEASE-CHECK.md`.
+
+Fresh validation on that main-synced snapshot, repository root:
+
+```powershell
+D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -m pytest -q
+```
+
+Result: **1772 passed, 11 skipped, 35 deselected**, exit 0. The generated `brain/tuning.json` timestamp was restored after the suite. Ownership validation for this update uses `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe .github/folder_guard.py --branch orin/release-check --base origin/main`; current-head CI and the ownership result are recorded in PR #77. Only the subbranch is pushed.
+
+**Historical scope below:** the original OR-4 comparison, dashboard measurements, official-release observation and QA findings retain their original dates and source SHAs. They are not a new comparison with current official main or fresh browser/live-feature measurements after this branch sync. In particular, this pytest run does not close the documented real-brain QA findings.
+
 Checked 2026-12-08T00:32:02+06:00 (Asia/Dhaka). Product under test: `4e48ca802bed99134683fa1e653a0a8cf6bb041d` (`origin/final-dev`). Official main: `43ecf0e08ef72d606d1d12391dd349050efa46d8` (`abdullahalyf/Cloud-Sentinel`). Branch: `orin/release-check`, created from the fetched fork branch. All counts and test results below refer to these snapshots and this date; commands are recorded beside the results. Report-only change in `eval/`.
 
 Authority: `Orin-Final-Round-Tasks.docx`, OR-4 paragraphs 51-61 and 117-121. User instruction: check PRs #73/#76, compare branches, no merge or deploy. Owner reports from OR-3 were already sent by the user. No messages were sent to owners in this task.
@@ -246,10 +260,10 @@ Taseen owns the documentation follow-up. No changes were made outside `eval/`.
 
 ## Handoff snapshot
 
-- Goal: OR-4 release report on `orin/release-check`; no merge, sync-fork or deploy. Owner reports already sent by user.
-- State: report PR #77 is the review vehicle; latest user instruction authorizes marking it ready, checking CI, and no merge/deploy. Current official main already contains the final-dev product tree. PRs #73/#76 remain open with all required head checks passing. Regression checks above passed; report is the only intended file change.
+- Goal: maintain OR-4 report PR #77 on `orin/release-check`, now targeting fork `main`; no main push, PR merge or deploy. Owner reports already sent by user.
+- State: PR #77 retargeted to fork main; origin/main cf52f61 merged into the subbranch. Fresh pytest on merge snapshot 88b6697: 1772 passed, 11 skipped, 35 deselected. The report is the only authored file change. Older release/PR snapshots elsewhere in this report are historical, not rechecked by this maintenance task.
 - Decisions: keep PR #76's real-brain DQA-06 intermittent retrieval and DQA-13 HTTP-500 waking behavior as unresolved owner findings. Passing mock E2E does not close them. Owners under current AGENTS: Alif dashboard, Tamjid brain/API, Fojle retrieval support.
-- Next: Taseen reviews report PRs and owner responses; owners resolve or explicitly accept remaining QA limits and complete tooling disclosure. Recheck exact SHAs/status if final-dev changes. This report does not assert that OR-4 is merged or that production is healthy.
+- Next: run folder guard against origin/main, push only orin/release-check and inspect its exact-head CI. Taseen reviews report PRs and owner responses; owners resolve or accept QA limits and complete tooling disclosure. This report does not assert that OR-4 is merged or that production is healthy. A PR merge still requires teammate approval and all five required checks, and is not authorized by this task.
 
 ## Go / no-go for Taseen
 
