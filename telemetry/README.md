@@ -33,8 +33,8 @@ your first demo. Fake mode writes simulated agent data to the configured databas
 
 4. Start the API and simulated agents with `python -m brain --fake --no-auto-rogue`.
    Look for `store: Supabase` in the startup output. From a second terminal run
-   `curl http://127.0.0.1:8000/v1/health`. If API authentication is enabled,
-   supply your local bearer token. In the SQL Editor run
+   `curl http://127.0.0.1:8000/v1/health`. The health endpoint is public. For protected API routes,
+   send your API token in the `X-CS-Token` header. In the SQL Editor run
    `select agent_id, state from public.agents order by agent_id;` and check that
    the simulated agents appear. Stop the brain with Ctrl+C.
 
