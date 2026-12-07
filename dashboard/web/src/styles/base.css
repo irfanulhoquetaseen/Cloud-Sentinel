@@ -468,7 +468,6 @@ svg.lucide { stroke-width: 1.5; }
   border-radius: var(--radius-md);
 }
 .fleet-graph-canvas .fleet-graph-node {
-  width: 190px;
   border: 1px solid var(--color-control-border);
   border-inline-start-width: 3px;
   border-radius: var(--radius-md);
@@ -481,4 +480,5 @@ svg.lucide { stroke-width: 1.5; }
 }
 .fleet-graph-node strong, .graph-node-kind, .graph-node-state { display: block; }
 .graph-node-kind, .graph-node-state { font-size: var(--type-micro-size); text-transform: capitalize; }
+.fleet-graph-node strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph-node-kind { color: var(--color-text-muted); }
