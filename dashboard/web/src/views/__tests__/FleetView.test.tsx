@@ -157,7 +157,12 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
       await waitFor(() => {
         expect(screen.getByTestId('kpi-saved')).toHaveTextContent('$142.50');
       });
-      expect(screen.getByRole('link', { name: /^Fleet spend/ })).toHaveTextContent('$1.17');
+      expect(screen.getByRole('link', { name: /^Spend/ })).toHaveTextContent('$1.17');
+
+      const breaker = screen.getByRole('region', { name: 'Breaker status' });
+      expect(breaker.querySelector('li')).toHaveTextContent('GAMMA');
+      expect(breaker.compareDocumentPosition(screen.getByTestId('kpi-saved')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Review beta' })).toHaveAttribute('href', '/agents/beta');
 
       // Check agent cards
       expect(screen.getByText('alpha')).toBeInTheDocument();
@@ -211,7 +216,7 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
       },
     );
 
-    it.each([[1, '1 agent is halted'], [2, '2 agents are halted']])(
+    it.each([[1, '1 agent halted'], [2, '2 agents halted']])(
       'reports %i halted agents separately from spend', async (count, copy) => {
         vi.spyOn(api, 'getFleet').mockResolvedValue({
           agents: mockAgents.slice(1, count + 1).map((agent) => ({ ...agent, spend_usd: 0 })),

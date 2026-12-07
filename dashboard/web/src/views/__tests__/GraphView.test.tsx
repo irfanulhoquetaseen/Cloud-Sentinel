@@ -45,9 +45,14 @@ describe('GraphView', () => {
       </QueryClientProvider>
     );
 
-  it('reports the cyclic edge', async () => {
+  it('includes inactive fleet agents and renders cyclic edges as dashed calls', async () => {
+    vi.spyOn(api, 'getFleet').mockResolvedValue({
+      agents: [{ agent_id: 'offline', state: 'paused' } as import('../../api/types').AgentView],
+    });
     vi.spyOn(api, 'getGraph').mockResolvedValue(graph);
     wrap();
+    expect(await screen.findByText('offline')).toBeInTheDocument();
+    expect(screen.getByText('paused')).toBeInTheDocument();
     expect(await screen.findByTestId('fleet-graph-cycles')).toHaveTextContent('1 cyclic edge: beta → tool:orders_api');
   });
 

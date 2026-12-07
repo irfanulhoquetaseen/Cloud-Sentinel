@@ -30,7 +30,7 @@ for (const theme of ['light', 'dark']) {
       const table = page.getByRole('table', { name: 'Agents' });
       await expect(table.getByTestId('agent-card-beta')).toBeVisible();
       await expect(table.getByRole('columnheader', { name: 'Action' })).toBeVisible();
-      for (const label of ['Total $ saved', 'Fleet spend', 'Interventions']) {
+      for (const label of ['Saved', 'Spend', 'Interventions']) {
         await expect(page.getByRole('link').filter({ hasText: label })).toHaveAccessibleName(
           new RegExp(`^${label.replace('$', '\\$')}`),
         );
