@@ -145,7 +145,11 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
 
   describe('Component rendering & interactions', () => {
     it('uses live fleet spend and hides a cost that rounds to zero', async () => {
-      vi.spyOn(api, 'getFleet').mockResolvedValue({ agents: mockAgents } as FleetResponse);
+      vi.spyOn(api, 'getFleet').mockResolvedValue({
+        agents: mockAgents.map((agent) => agent.agent_id === 'alpha'
+          ? { ...agent, budget_usd: agent.spend_usd }
+          : agent),
+      } as FleetResponse);
       vi.spyOn(api, 'getRoi').mockResolvedValue({ ...mockRoi, total_spend_usd: 99, cost_per_successful_task_usd: 0.001 });
 
       render(<FleetView />, { wrapper: createWrapper() });

@@ -204,7 +204,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
           <StateBadge state={agent.state} />
         </td>
         <td className="num">
-          {(agent.state !== 'healthy' || isOver(agent)) && (
+          {agent.state !== 'healthy' && (
             <span className="btn btn-sm" aria-hidden="true">Inspect <ArrowRight size={13} /></span>
           )}
         </td>
@@ -251,7 +251,7 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
                       {stopped ? 'Since' : 'Seen'} {timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </time>
                   ) : <span className="muted">Time unavailable</span>}
-                  {(agent.state !== 'healthy' || isOver(agent)) && (
+                  {agent.state !== 'healthy' && (
                     <Link className="btn btn-sm" aria-label={`Review ${agent.agent_id}`} to={`/agents/${agent.agent_id}`}>Review</Link>
                   )}
                 </li>
