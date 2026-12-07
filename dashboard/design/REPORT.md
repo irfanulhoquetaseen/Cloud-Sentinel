@@ -15,7 +15,9 @@
 
 The branch started from `origin/final-dev` at `a44dc49`. The supplied brief was pushed verbatim in `31810a0`. For the baseline, the existing mock API ran through Uvicorn on port 8010 because Cloud reserves 8000. Vite used its existing `CS_API_URL` override. [Brief](BRIEF.md) · [Mock API](../../shared/mocks/mock_api.py) · [Vite configuration](../web/vite.config.ts)
 
-## 3. Design decisions
+## 3. Design decisions from the earlier review
+
+The historical palette below records the earlier review. The current design uses [Geist, neutral tokens, and breaker colors](../DESIGN.md).
 
 The light palette starts with the current lavender canvas and sidebar. The dark palette uses the same lavender cast in its surfaces. Flat violet controls and focus rings carry the interaction color in both themes. Solid panels, hairlines, and a small neutral shadow replace the current gradient and the earlier glass treatment. Navigation uses a rail and visible selection line, keeping violet for actions and focus. Breaker states retain the same hue family in both themes. Destructive controls use a separate danger role. [Binding design contract](../../docs/DESIGN.md) · [Light redesign](../web/DESIGN.proposed.md) · [Prototype tokens](tokens.css)
 
@@ -45,9 +47,9 @@ Round 4 uses a labeled flow diagram to separate telemetry, control, and the brai
 
 ## 4. Pages
 
-Baseline at 1920 × 1080 from the unmodified app. [Fleet](shots/before/fleet.png) · [Agent Detail](shots/before/agent-detail.png) · [Incidents](shots/before/incidents.png)
+Historical baseline at 1920 × 1080. The Fleet savings figure was masked in its summary and savings KPI. [Fleet](shots/before/fleet.png) · [Agent Detail](shots/before/agent-detail.png) · [Incidents](shots/before/incidents.png)
 
-The final screenshots use 1280 × 800 and 1920 × 1080. The pitch artwork maintains 16:9 within either viewport. The Alerts and Memory import captures open their corresponding tabs directly. Round 4 replaces the 22 affected captures. The other 26 recaptures matched the existing screenshots pixel for pixel.
+The final screenshots use 1280 × 800 and 1920 × 1080. The pitch artwork maintains 16:9 within either viewport. The Alerts and Memory import captures open their corresponding tabs directly. The final polish recaptured all 48 prototype views in place. The directory names identify the original rounds.
 
 | Page | What it shows | Final captures |
 | --- | --- | --- |
@@ -172,7 +174,7 @@ Tested the fork's AL-4 integration tree at `840c646` using the real FastAPI brai
 | Memory import | The sample CSV imported all 20 rows, the second upload skipped all 20 duplicates, and malformed JSONL showed the line 1 error. | `settings-import-imported`, `settings-import-duplicates`, `settings-import-error` |
 | API authentication | Settings showed its HTTP 401 detail with authentication enabled. The updated Fleet capture below shows the dedicated banner. The rehearsal also verified HTTP 200 with matching server-side proxy authentication. | `settings-unauthorized`, `fleet-unauthorized` |
 
-The [capture directory](shots/real-backend/) uses `<prefix>-<light|dark>-<1280|1920>.png`. Viewports were 1280×800 and 1920×1080. Runtime credentials, receiver URL and request bodies were kept off the screenshots.
+The [capture directory](shots/real-backend/) contains the earlier C2/C3 rehearsal and the current Fleet, Fleet Graph and sidebar evidence. Earlier non-Fleet feature evidence remains dated to its original rehearsal. Filenames use `<prefix>-<light|dark>-<1280|1920>.png`. Viewports were 1280×800 and 1920×1080. Runtime credentials, receiver URL and request bodies were kept off the screenshots.
 
 ### Reproduce the core rehearsal
 
@@ -231,3 +233,28 @@ Run `npx vitest run`, `npx tsc --noEmit -p .`, `npm run build` and `npm run e2e`
 | Change to C2, C3, auth, memory or alerts | Alif reruns the relevant real-backend rows above and updates screenshots when behavior changes. Tamjid handles API, judge and auth contract issues. Fojle handles memory, import and alert delivery. |
 | Final rehearsal or portal update | Alif checks the signed-out Figma link once available, revisits the demo with Taseen, and rebuilds any pitch exports affected by changed UI or source measurements. Taseen owns the portal, official integration and the video master. |
 | Regression or failed rehearsal | Record the SHA, exact failing assertion, browser or API evidence, and owner. Re-run the affected scenario after the fix and record the actual results before the final-dev handoff. |
+
+## 10. Final polish evidence
+
+The dashboard starts with breaker status. Each agent row shows its state, the latest available reason and time, and a link to the existing review workflow. The four KPIs follow, and the Budget card leads with the halted count. Fleet Graph includes quiet agents when there is traffic and labels the dashed cycle edges with their call counts. The burn chart plots both the latest value and the learned limit above a zero baseline.
+
+The approved C-and-red-dot artwork is in [the brand directory](../web/public/brand/) and [the standalone prototype’s brand directory](assets/brand/). The dashboard uses the light or dark mark from its current theme. The 16, 32 and 48 px ICO frames and the 180, 192 and 512 px PNG dimensions were checked. Chromium rendered the SVG at 16 px with both media preferences and parsed both web manifests. The supplied red dot is retained as part of the brand artwork.
+
+| View | Before at 1920 px | After at 1920 px |
+| --- | --- | --- |
+| Fleet Overview | [Earlier app](shots/before/fleet-review-78cf776.png) | [Light](shots/real-backend/fleet-populated-light-1920.png) · [Dark](shots/real-backend/fleet-populated-dark-1920.png) |
+| Fleet Graph | [Earlier app](shots/before/graph-review-78cf776.png) | [Light](shots/real-backend/fleet-graph-light-1920.png) · [Dark](shots/real-backend/fleet-graph-dark-1920.png) |
+| Collapsed sidebar | [Earlier app, expanded](shots/before/fleet-review-78cf776.png) | [Light](shots/real-backend/fleet-sidebar-collapsed-light-1920.png) · [Dark](shots/real-backend/fleet-sidebar-collapsed-dark-1920.png) |
+
+The before and after comparisons use the local CloudSentinel API with simulated agents on SQLite. The original historical Fleet baseline also has its earlier savings figure removed from both the summary and the KPI. [Historical baseline](shots/before/fleet.png)
+
+The handoff includes 40 [Figma import PNGs](figma/exports/), 48 refreshed prototype captures, the [pitch deck exports](deck/), and the [opening title card](video-v2/01-title.png). The deck text, metrics and source footnotes were preserved. The Figma handoff describes how the account holder creates and shares the three-page file. [Figma handoff](figma/README.md)
+
+The 34 Playwright checks passed against the mock API. The four populated Fleet scans against the real local API returned zero axe violations at 1280 and 1920 px. For the measured text and breaker-state pairs, minimum contrast was 5.74:1 in light and 7.29:1 in dark. Chromium also confirmed four agent nodes and resize-to-fit in both themes.
+
+### Check the polish locally
+
+1. Run the real API and Vite using the loopback instructions above, then trigger the documented synthetic Beta scenario. Open **Fleet Overview** and check Beta’s state, reason, time and **Review** link. Confirm the Budget card’s halted count, then toggle the sidebar and the theme.
+2. Open **Fleet Graph** and confirm the agent, tool and model nodes, call labels, and dashed red cycle edges. Resize from 1920 px to 960 px and check that the nodes stay in the canvas. For the burn chart, check that the latest point and limit line are inside the visible range.
+3. In `dashboard/web`, run `npx vitest run`, `npx tsc --noEmit -p .`, and `npm run build`. Run `npm run e2e` against the documented mock API for the seeded replay and Settings flows. Run the four populated Fleet axe checks against the real local API at 1280 and 1920 px in both themes.
+4. Run `python -m pytest -q` from the repository root. The cloud workspace’s Docker daemon returned a missing `cgroup.freeze` error in its pause test. The local run reported 1,767 passed, 14 skipped and 35 deselected, with that one failure. The fork’s GitHub Actions checks govern merges to `final-dev`.

@@ -16,3 +16,4 @@ Models called at runtime: Claude Haiku 5.5 (judge), optional Gemini 3.8 Flash (`
 - Codex Cloud produced the design prototype, dashboard polish, final-round assets and rehearsal evidence.
 - Playwright drove headless Chromium for interaction checks, viewport captures and slide and video frames. axe ran the accessibility checks through Playwright.
 - Pillow generated review contact sheets. FFmpeg encoded and validated the video clips.
+- For the final polish, FontTools outlined the Geist wordmark, CairoSVG and Pillow exported raster icons, and Tesseract checked the historical screenshot for the removed value. Chromium also checked the browser assets and manifests.
