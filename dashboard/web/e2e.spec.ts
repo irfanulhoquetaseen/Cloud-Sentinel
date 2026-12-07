@@ -7,7 +7,7 @@ test.describe('Dashboard Smoke E2E Tests', () => {
 
     // Verify TopBar
     await expect(page.getByText('CloudSentinel')).toBeVisible();
-    await expect(page.getByText('v2')).toBeVisible();
+    await expect(page.getByTestId('demo-mode-badge')).toBeVisible();
 
     // Verify Navigation Links
     await expect(page.getByRole('link', { name: /Fleet Overview/i })).toBeVisible();
@@ -18,13 +18,13 @@ test.describe('Dashboard Smoke E2E Tests', () => {
 
   test('navigates to approvals inbox and displays panels', async ({ page }) => {
     await page.goto('/approvals');
-    await expect(page.getByText('Human-in-the-Loop Approvals Inbox')).toBeVisible();
-    await expect(page.getByText(/Pending Tool Overrides/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Approvals Inbox' })).toBeVisible();
+    await expect(page.getByText(/Tool call requests/i)).toBeVisible();
   });
 
   test('navigates to cost & roi and displays metrics', async ({ page }) => {
     await page.goto('/cost');
-    await expect(page.getByText('Cost Burn-Down & ROI Attribution')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cost & ROI' })).toBeVisible();
     await expect(page.getByText('Economic Return Summary')).toBeVisible();
   });
 });
@@ -44,7 +44,7 @@ test('shows a wake-up message until the API is ready and then loads the fleet', 
   await expect(page.getByTestId('connection-lost')).toHaveCount(0);
   expect(fleetRequests).toBe(0);
   ready = true;
-  await expect(page.getByRole('heading', { name: 'Fleet Telemetry Control' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fleet Overview' })).toBeVisible();
   await expect(page.getByTestId('fleet-agent-grid')).toBeVisible();
   await expect(page.getByText('Waking up the demo server (up to ~1 min)…', { exact: true })).toHaveCount(0);
 });
@@ -115,7 +115,23 @@ test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing'
   }));
   await page.goto('/graph');
   const canvas = page.getByTestId('fleet-graph-canvas');
-  await expect(canvas.getByText('35 calls', { exact: true })).toBeVisible();
+  const count = canvas.getByText('35 calls', { exact: true });
+  await expect(count).toBeHidden();
+  const connection = canvas.getByRole('group', { name: 'beta to tool:orders, 35 calls' });
+  await connection.focus();
+  await expect(count).toBeVisible();
+  await page.getByRole('heading', { name: 'Fleet Graph' }).click();
+  await expect(count).toBeHidden();
+  await expect.poll(async () => {
+    const point = await connection.locator('.react-flow__edge-interaction').evaluate((node: SVGPathElement) => {
+      const { x, y } = node.getPointAtLength(24);
+      const screen = new DOMPoint(x, y).matrixTransform(node.getScreenCTM()!);
+      return { x: screen.x, y: screen.y };
+    });
+    await page.mouse.move(point.x, point.y);
+    return count.isVisible();
+  }).toBe(true);
+  await page.mouse.move(0, 0);
   const edges = canvas.locator('.react-flow__edge-path');
   await expect(edges).toHaveCount(3);
   await expect(edges.nth(0)).toHaveCSS('stroke-dasharray', 'none');
@@ -126,20 +142,30 @@ test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing'
   await page.setViewportSize({ width: 960, height: 800 });
   await expect.poll(() => canvas.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
-    const nodes = [...element.querySelectorAll('.react-flow__node, .react-flow__edge-text')];
+    const nodes = [...element.querySelectorAll('.react-flow__node')];
     return nodes.length > 0 && nodes.every((node) => {
       const rect = node.getBoundingClientRect();
       return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
         && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
     });
   })).toBe(true);
-  const labelBounds = await canvas.locator('.react-flow__edge-text').evaluateAll((elements) => elements.map((element) => {
-    const { left, right, top, bottom } = element.getBoundingClientRect();
-    return { left, right, top, bottom };
-  }));
-  expect(labelBounds).toHaveLength(3);
-  for (const [i, a] of labelBounds.entries()) {
-    expect(labelBounds.slice(i + 1).every((b) =>
-      a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)).toBe(true);
-  }
+  await connection.focus();
+  await expect(count).toBeInViewport();
+  await expect(canvas.locator('.react-flow__edge-text:visible')).toHaveCount(1);
+});
+
+test('idle Fleet offers one demo action and keeps live spend in the budget', async ({ page }) => {
+  await page.route('**/v1/roi', async (route) => {
+    const response = await route.fetch();
+    const roi = { ...await response.json(), saved_usd: 0, interventions: 0 };
+    await route.fulfill({ response, json: roi });
+  });
+  await page.goto('/fleet');
+  await expect(page.getByRole('region', { name: 'Try the demo' })).toBeVisible();
+  const run = page.getByRole('button', { name: 'Run the 3 AM demo' });
+  await expect(run).toHaveCount(1);
+  await expect(page.getByTestId('kpi-saved')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Budget' })).toContainText('Spent');
+  await run.click();
+  await expect(page.getByRole('dialog', { name: /3 AM incident/ })).toBeVisible();
 });

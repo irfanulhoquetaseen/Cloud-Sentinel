@@ -151,13 +151,12 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
       render(<FleetView />, { wrapper: createWrapper() });
 
       // Check header
-      expect(screen.getByText('Fleet Telemetry Control')).toBeInTheDocument();
+      expect(screen.getByText('Fleet Overview')).toBeInTheDocument();
 
       // Check Bento KPI metrics
       await waitFor(() => {
         expect(screen.getByTestId('kpi-saved')).toHaveTextContent('$142.50');
       });
-      expect(screen.getByRole('link', { name: /^Spend/ })).toHaveTextContent('$1.17');
       expect(screen.getByRole('region', { name: 'Budget' })).toHaveTextContent('$1.17');
       expect(screen.queryByText('Cost per success')).not.toBeInTheDocument();
 
@@ -165,6 +164,7 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
       expect(breaker.querySelector('li')).toHaveTextContent('GAMMA');
       expect(breaker.compareDocumentPosition(screen.getByTestId('kpi-saved')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Review beta' })).toHaveAttribute('href', '/agents/beta');
+      expect(screen.queryByRole('link', { name: 'Review alpha' })).toBeNull();
 
       // Check agent cards
       expect(screen.getByText('alpha')).toBeInTheDocument();
@@ -201,20 +201,20 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
       render(<FleetView />, { wrapper: createWrapper() });
 
       await waitFor(() => {
-        expect(screen.getByText('No Agents Running')).toBeInTheDocument();
+        expect(screen.getByText('No agents reporting')).toBeInTheDocument();
       });
       expect(
-        screen.getByText('No agents yet: start one with python -m brain --fake')
+        screen.getByText('Start an agent or run the local demo to see telemetry.')
       ).toBeInTheDocument();
     });
 
     it.each([[0, '0 interventions'], [1, '1 intervention'], [2, '2 interventions']])(
-      'formats %i interventions in the fleet summary', async (count, copy) => {
+      'shows %i interventions in the Fleet KPI', async (count, copy) => {
         vi.spyOn(api, 'getFleet').mockResolvedValue({ agents: [mockAgents[0]] });
         vi.spyOn(api, 'getRoi').mockResolvedValue({ ...mockRoi, interventions: count });
         render(<FleetView />, { wrapper: createWrapper() });
-        await waitFor(() => expect(document.querySelector('.page-summary')).toHaveTextContent(copy));
-        expect(screen.getByText('Every agent is under 80% of its budget')).toBeVisible();
+        const metric = await screen.findByRole('link', { name: new RegExp(`^${copy.split(' ')[1]} ${count}$`, 'i') });
+        expect(metric).toHaveAttribute('href', '/incidents');
       },
     );
 
@@ -226,7 +226,7 @@ describe('FleetView (src/views/FleetView.tsx)', () => {
         vi.spyOn(api, 'getRoi').mockResolvedValue(mockRoi);
         render(<FleetView />, { wrapper: createWrapper() });
         expect(await screen.findByText(copy)).toBeVisible();
-        expect(screen.queryByText('Every agent is under 80% of its budget')).not.toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'Budget' })).toHaveTextContent('Spent$0.00');
       },
     );
 

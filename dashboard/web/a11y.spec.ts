@@ -40,7 +40,7 @@ for (const theme of ['light', 'dark']) {
           return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
         });
       })).toBe(true);
-      for (const status of [page.getByTestId('command-bar-date'), page.getByTitle('Brain mode and judge')]) {
+      for (const status of [page.getByTestId('command-bar-date'), page.getByTestId('demo-mode-badge')]) {
         await expect(status).toBeVisible();
         expect(await status.evaluate((element) => {
           const text = document.createRange();
@@ -50,7 +50,7 @@ for (const theme of ['light', 'dark']) {
           return lines.length > 0 && lines.every((rect) => rect.top === lines[0].top && rect.right <= bounds.right);
         })).toBe(true);
       }
-      for (const label of ['Saved', 'Spend', 'Interventions']) {
+      for (const label of ['Saved', 'Intervention']) {
         await expect(page.getByRole('link').filter({ hasText: label })).toHaveAccessibleName(
           new RegExp(`^${label.replace('$', '\\$')}`),
         );

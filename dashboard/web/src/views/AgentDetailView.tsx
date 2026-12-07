@@ -427,12 +427,12 @@ export const AgentDetailView: React.FC = () => {
           </Link>
         }
         title={
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-            C2 NODE: {id}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}>
+            Agent {id}
             {agent && <StateBadge state={agent.state} />}
           </span>
         }
-        summary={`Runtime ${agent?.runtime || 'unknown'} · updated ${agent?.updated_at ? ago(agent.updated_at) : 'live'} · every command here goes through the C2 API.`}
+        summary={agent ? `${agent.runtime} · Updated ${ago(agent.updated_at)}` : undefined}
         actions={
           <button type="button" className="btn" onClick={() => refetchAgent()}>
             <Clock size={14} /> Sync
@@ -628,8 +628,8 @@ export const AgentDetailView: React.FC = () => {
             error={agentError}
             onRetry={() => refetchAgent()}
             empty={!latestVerdict}
-            emptyTitle="No Engine Verdicts"
-            emptyMessage="The brain monitoring engine has not triggered any intervention verdicts for this node."
+            emptyTitle="No verdicts yet"
+            emptyMessage="If the breaker flags this agent, its verdict will appear here."
           >
             {latestVerdict && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
@@ -691,7 +691,7 @@ export const AgentDetailView: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
                     <div style={{ textAlign: 'right' }}>
                       <span style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)', display: 'block' }}>
-                        <MetricHint detail={metric.confidence}>CONFIDENCE</MetricHint>
+                        <MetricHint detail={metric.confidence}>Confidence</MetricHint>
                       </span>
                       <span
                         className="tabular-nums"
@@ -838,8 +838,8 @@ export const AgentDetailView: React.FC = () => {
             title={`Tool Overrides & Interventions (${agentToolCalls.length})`}
             icon={<Wrench size={18} />}
             empty={agentToolCalls.length === 0}
-            emptyTitle="No Tool Calls"
-            emptyMessage="No tool calls recorded for this agent yet. Tools requiring approval will appear here."
+            emptyTitle="No tool calls yet"
+            emptyMessage="Run a task with this agent to see its tool calls."
           >
             {agentToolCalls.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -1063,8 +1063,8 @@ export const AgentDetailView: React.FC = () => {
             title={`Execution Trace Spans (${recentSpans.length})`}
             icon={<Layers size={18} />}
             empty={recentSpans.length === 0}
-            emptyTitle="No Execution Spans Recorded"
-            emptyMessage="Agent has not emitted OpenTelemetry spans in this active run window."
+            emptyTitle="No spans yet"
+            emptyMessage="Run a task with tracing enabled to see its spans."
           >
             {recentSpans.length > 0 && (
               <div style={{ overflowX: 'auto' }}>
@@ -1087,8 +1087,8 @@ export const AgentDetailView: React.FC = () => {
                     >
                       <th style={{ padding: 'var(--space-2) var(--space-3)' }}>OPERATION</th>
                       <th style={{ padding: 'var(--space-2) var(--space-3)' }}>STATUS</th>
-                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}><MetricHint detail={metric.elapsed}>DURATION</MetricHint></th>
-                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}><MetricHint detail={metric.spans}>TOKENS / COST</MetricHint></th>
+                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}>Duration</th>
+                      <th style={{ padding: 'var(--space-2) var(--space-3)' }}>Tokens / cost</th>
                       <th style={{ padding: 'var(--space-2) var(--space-3)' }}>ATTRIBUTES</th>
                     </tr>
                   </thead>
@@ -1150,8 +1150,8 @@ export const AgentDetailView: React.FC = () => {
             title="Graph flow"
             icon={<Activity size={18} />}
             empty={!nodesData || nodesData.items.length === 0}
-            emptyTitle="No Execution Graph Recorded"
-            emptyMessage="Agent has not emitted graph_node spans yet. Connect the cloudsentinel SDK adapter."
+            emptyTitle="No trace graph yet"
+            emptyMessage="Connect the CloudSentinel SDK adapter to record graph steps."
           >
             {nodesData && nodesData.items.length > 0 && (
               <GraphFlow feed={nodesData} paused={agentData?.agent?.state === 'paused' || agentData?.agent?.state === 'killed'} />
@@ -1169,7 +1169,7 @@ export const AgentDetailView: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    <MetricHint detail={metric.state}>CURRENT STATE</MetricHint>
+                    Current state
                   </div>
                   <div style={{ fontSize: 'var(--type-body-size)', fontWeight: 700, marginTop: '2px' }}>
                     <StateBadge state={agent.state} />
@@ -1178,7 +1178,7 @@ export const AgentDetailView: React.FC = () => {
 
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    <MetricHint detail={metric.burn}>BURN RATE</MetricHint>
+                    Burn rate
                   </div>
                   <div
                     className="tabular-nums"
@@ -1196,7 +1196,7 @@ export const AgentDetailView: React.FC = () => {
 
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    <MetricHint detail={metric.budget}>SPEND / BUDGET</MetricHint>
+                    Spend / budget
                   </div>
                   <div
                     className="tabular-nums"
@@ -1213,7 +1213,7 @@ export const AgentDetailView: React.FC = () => {
 
                 <div>
                   <div style={{ fontSize: 'var(--type-micro-size)', color: 'var(--color-text-muted)' }}>
-                    <MetricHint detail={metric.loop}>LOOP SCORE</MetricHint>
+                    <MetricHint detail={metric.loop}>Loop score</MetricHint>
                   </div>
                   <div
                     className="tabular-nums"
@@ -1405,8 +1405,8 @@ export const AgentDetailView: React.FC = () => {
             title="Memory Version History"
             icon={<History size={18} />}
             empty={!historyData || historyData.items.length === 0}
-            emptyTitle="No Memory Versions"
-            emptyMessage="No previous memory revisions recorded for this agent."
+            emptyTitle="No memory revisions yet"
+            emptyMessage="Saved changes to working memory will appear here."
           >
             {historyData && historyData.items.length > 0 && (
               <div
@@ -1460,10 +1460,10 @@ export const AgentDetailView: React.FC = () => {
       {/* ───────────────────────────────────────────────────────────────────────────── */}
       <ConfirmDialog
         isOpen={killConfirmOpen}
-        title="Confirm Kill Action"
+        title={`Terminate ${id}?`}
         message="Terminating this agent immediately cancels all running tasks, denies tool executions, and halts container processes."
         agentId={id}
-        confirmLabel="Terminate Node (KILL)"
+        confirmLabel="Terminate agent"
         isDangerous={true}
         onConfirm={handleKillConfirm}
         onCancel={() => setKillConfirmOpen(false)}
