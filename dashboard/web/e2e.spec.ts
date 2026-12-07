@@ -91,14 +91,14 @@ test.describe('Keyboard-only run', () => {
 test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.routeWebSocket('**/v1/stream', (socket) => socket.close());
-  await page.route('**/v1/fleet', async (route) => {
-    const response = await route.fetch();
-    const fleet = await response.json();
-    const beta = fleet.agents.find((agent: { agent_id: string }) => agent.agent_id === 'beta');
-    beta.state = 'paused';
-    beta.last_verdict = { action: 'PAUSE', pattern: 'infinite_loop', reason: 'Calls orders in a cycle.' };
-    await route.fulfill({ response, json: fleet });
-  });
+  await page.route('**/v1/fleet', (route) => route.fulfill({
+    json: { agents: [
+      { agent_id: 'alpha', state: 'healthy' },
+      { agent_id: 'beta', state: 'paused', last_verdict: {
+        action: 'PAUSE', pattern: 'infinite_loop', reason: 'Calls orders in a cycle.',
+      } },
+    ] },
+  }));
   await page.route('**/v1/graph?*', (route) => route.fulfill({
     json: {
       nodes: [
@@ -116,6 +116,7 @@ test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing'
   }));
   await page.goto('/graph');
   const canvas = page.getByTestId('fleet-graph-canvas');
+  await expect(page.getByTestId('fleet-graph-cycles')).toHaveText('1 cyclic edge: beta → tool:orders');
   const count = canvas.getByText('35 calls', { exact: true });
   await expect(count).toBeHidden();
   const connection = canvas.getByRole('group', { name: 'beta to tool:orders, 35 calls' });
@@ -135,9 +136,10 @@ test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing'
   await page.mouse.move(0, 0);
   const edges = canvas.locator('.react-flow__edge-path');
   await expect(edges).toHaveCount(3);
-  await expect(edges.nth(0)).toHaveCSS('stroke-dasharray', 'none');
-  await expect(edges.nth(1)).toHaveCSS('stroke-dasharray', '7px, 4px');
-  await expect(edges.nth(2)).toHaveCSS('stroke-dasharray', 'none');
+  await expect(connection.locator('.react-flow__edge-path')).toHaveCSS('stroke-dasharray', '7px, 4px');
+  for (const name of ['alpha to tool:orders, 36 calls', 'beta to model:demo, 36 calls']) {
+    await expect(canvas.getByRole('group', { name }).locator('.react-flow__edge-path')).toHaveCSS('stroke-dasharray', 'none');
+  }
   await expect(canvas.getByText('beta', { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 960, height: 800 });

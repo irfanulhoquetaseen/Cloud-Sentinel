@@ -2,9 +2,9 @@ import { chromium, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 
-const phase = process.argv[2];
+const [, , phase, ...names] = process.argv;
 if (!['before', 'after'].includes(phase)) {
-  throw new Error('Usage: node audit-capture.mjs before|after');
+  throw new Error('Usage: node audit-capture.mjs before|after [case ...]');
 }
 
 const origin = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5173';
@@ -50,6 +50,10 @@ const variants = [
     ready: (page) => page.getByTestId('agent-card-alpha') },
 ];
 
+const selected = names.length ? variants.filter(({ name }) => names.includes(name)) : variants;
+if (names.some((requested) => !selected.some(({ name }) => name === requested))) {
+  throw new Error('Unknown audit case');
+}
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const results = [];
@@ -60,7 +64,7 @@ try {
   await Promise.all(combinations.map(async ({ theme, viewport }) => {
     const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
     await context.addInitScript((value) => localStorage.setItem('cloudsentinel-theme', value), theme);
-    for (const { name, route, setup, ready, action } of variants) {
+    for (const { name, route, setup, ready, action } of selected) {
       const page = await context.newPage();
       const result = { name, theme, width: viewport.width };
       try {
@@ -87,5 +91,7 @@ try {
 const failures = results.filter((result) => result.error || result.violations.length);
 console.log(`${results.length} cases, ${failures.length} with errors or axe findings`);
 if (failures.length) console.error(JSON.stringify(failures, null, 2));
-await writeFile(new URL('results.json', output), JSON.stringify(results, null, 2) + '\n');
+const manifest = names.length ? `results-${names.join('-')}.json` : 'results.json';
+results.sort((a, b) => a.name.localeCompare(b.name) || a.theme.localeCompare(b.theme) || a.width - b.width);
+await writeFile(new URL(manifest, output), JSON.stringify(results, null, 2) + '\n');
 process.exitCode = failures.length ? 1 : 0;
