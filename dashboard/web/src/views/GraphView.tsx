@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ReactFlow, MarkerType, Position, useReactFlow, useStore, type Edge, type Node } from '@xyflow/react';
+import { BaseEdge, ReactFlow, MarkerType, Position, getBezierPath, useReactFlow, useStore, type Edge, type EdgeProps, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Network } from 'lucide-react';
 import type { AgentState } from '../api/types';
@@ -12,6 +12,28 @@ import { livePoll } from '../utils/live';
 import { cyclicEdges, edgeWidth, layoutGraph } from '../utils/fleetGraph';
 
 const FIT = { padding: 0.16 };
+
+type CallEdge = Edge<{ labelOffset: number }, 'call'>;
+
+function CallEdgeView(props: EdgeProps<CallEdge>) {
+  const [path] = getBezierPath(props);
+  // Keep labels in the gap before the tool column, including calls that end at a model.
+  return (
+    <BaseEdge
+      id={props.id}
+      path={path}
+      labelX={props.sourceX + 52}
+      labelY={props.sourceY + (props.data?.labelOffset ?? 0)}
+      label={props.label}
+      labelStyle={props.labelStyle}
+      labelBgStyle={props.labelBgStyle}
+      markerEnd={props.markerEnd}
+      style={props.style}
+    />
+  );
+}
+
+const EDGE_TYPES = { call: CallEdgeView };
 
 function FitGraph({ topology }: { topology: string }) {
   const { fitBounds, getNodes, getNodesBounds, viewportInitialized } = useReactFlow();
@@ -65,10 +87,21 @@ export const GraphView: React.FC = () => {
   }, [data, fleet]);
   const topology = JSON.stringify(nodes.map(({ id, position }) => [id, position.x, position.y]));
 
-  const edges: Edge[] = useMemo(
-    () =>
-      (data?.edges ?? []).map((e) => ({
+  const edges: CallEdge[] = useMemo(() => {
+    const grouped = new Map<string, string[]>();
+    for (const edge of data?.edges ?? []) {
+      const targets = grouped.get(edge.source) ?? [];
+      targets.push(edge.target);
+      grouped.set(edge.source, targets);
+    }
+    for (const targets of grouped.values()) targets.sort();
+    return (data?.edges ?? []).map((e) => {
+      const targets = grouped.get(e.source)!;
+      const labelOffset = (targets.indexOf(e.target) - (targets.length - 1) / 2) * 16;
+      return {
         id: `${e.source}->${e.target}`,
+        type: 'call',
+        data: { labelOffset },
         source: e.source,
         target: e.target,
         label: `${e.count} ${e.count === 1 ? 'call' : 'calls'}`,
@@ -80,9 +113,9 @@ export const GraphView: React.FC = () => {
         },
         labelStyle: { fill: 'var(--color-text-primary)', fontFamily: 'var(--font-sans)', fontSize: 13, fontWeight: 600 },
         labelBgStyle: { fill: 'var(--color-surface)' },
-      })) as Edge[],
-    [data]
-  );
+      };
+    });
+  }, [data]);
 
   const cycles = cyclicEdges(data?.edges ?? []);
 
@@ -111,6 +144,7 @@ export const GraphView: React.FC = () => {
             <ReactFlow
               nodes={nodes}
               edges={edges}
+              edgeTypes={EDGE_TYPES}
               fitView
               fitViewOptions={FIT}
               minZoom={0.08}
