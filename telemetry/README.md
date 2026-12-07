@@ -52,3 +52,7 @@ operational tables (including audit history). Its scope is the `TABLES` list in
 expire old metrics and spans, review [cleanup.sql](db/cleanup.sql) and run it in
 the SQL Editor only if you want the included hourly pg_cron jobs. The file includes
 the inspection and unscheduling commands.
+
+The migrations protect `commands` and `agent_memory` with row-level security and
+restrict table access to the backend service role. Check that the final protection
+migration is marked applied, and keep the secret key on the backend.
