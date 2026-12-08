@@ -179,6 +179,98 @@ def test_unknown_ids_are_404(looping, cfg, memory):
     assert c.get("/v1/incidents/999999/similar").status_code == 404
 
 
+# ── TJ-F4 (QA DQA-06): Agent Detail and Replay agree for a stopped agent ────
+@pytest.fixture
+def by_pattern(monkeypatch):
+    """A memory whose answer depends on the searched pattern, so a different search shows at once."""
+    import telemetry.memory
+
+    def search(query, k, *, pattern=None, exclude_doc_ids=None):
+        return [m for m in (match(f"demo:shopbd:{pattern}-{n}", 0.9 - n / 10, pattern) for n in range(3))
+                if m.doc.doc_id not in (exclude_doc_ids or ())][:k]
+
+    monkeypatch.setattr(telemetry.memory, "search_similar", search)
+
+
+def ids(response) -> list[str]:
+    return [i["doc"]["doc_id"] for i in response.json()["items"]]
+
+
+def test_a_paused_agent_matches_what_replay_matches_now_and_later(looping, cfg, by_pattern, monkeypatch):
+    c = client(looping, cfg, memory_enabled=True)
+    assert next(a for a in c.get("/v1/fleet").json()["agents"] if a["agent_id"] == "beta")["state"] == "paused"
+    alert = brain_similar._current_incident_alert(looping.store, "beta")
+    replay = ids(c.get(f"/v1/incidents/{alert['id']}/similar?k=3"))
+    assert replay
+    real_time = time.time
+    # right after the pause, while the last spans are still in the live window, and long after
+    for later in (0, 30, 59, 61, 600):
+        monkeypatch.setattr(brain_similar.time, "time", lambda: real_time() + later)
+        for _ in range(5):
+            assert ids(c.get("/v1/agents/beta/similar-incidents?k=3")) == replay, later
+
+
+@pytest.mark.parametrize("live_rules", [["loop_semantic"], []],
+                         ids=["right-after-the-pause", "after-the-spans-aged-out"])
+@pytest.mark.parametrize("state", ["paused", "killed"])
+def test_the_recorded_incident_wins_over_the_live_window(sim, cfg, by_pattern, monkeypatch, state, live_rules):
+    """The measured DQA-06 case: the recorded alert is tool_cycle, but for about 60 s the live
+    window still says loop_semantic, which searches another pattern than Replay does."""
+    sim.store.insert_alert(AlertRow("beta", "warning", "tool_cycle", "orders_api in a cycle"))
+
+    def live(_snapshot, _cfg):
+        finding = brain_similar.Finding()
+        for rule in live_rules:
+            finding.add(brain_similar.Level.SUSPICIOUS, rule, rule)
+        return finding
+
+    monkeypatch.setattr(brain_similar, "evaluate", live)
+    on = replace(cfg, memory_enabled=True)
+    view = {"agent_id": "beta", "state": state, "budget_usd": 1.0, "memory_pct": 0}
+    alert = brain_similar._current_incident_alert(sim.store, "beta")
+    replay = brain_similar.for_incident(sim.store, on, int(alert["id"]), 3)["items"]
+    detail = brain_similar.for_agent(sim.store, sim.policy, on, view, 3)["items"]
+    assert [i["doc"]["doc_id"] for i in replay] == [f"demo:shopbd:infinite_loop-{n}" for n in range(3)]
+    assert detail == replay
+
+
+def test_reading_a_stopped_agents_page_writes_nothing_to_memory(looping, cfg, by_pattern, monkeypatch):
+    from brain import postmortem
+
+    asked = []
+    monkeypatch.setattr(postmortem.memory_hooks, "request_postmortem", lambda *a, **k: asked.append(a))
+    assert client(looping, cfg, memory_enabled=True).get("/v1/agents/beta/similar-incidents").status_code == 200
+    assert asked == []
+
+
+def test_a_running_agent_is_still_judged_from_its_live_window(looping, cfg, by_pattern, monkeypatch):
+    def never(*_, **__):
+        raise AssertionError("a running agent has no recorded incident to search")
+
+    monkeypatch.setattr(brain_similar.brain_postmortem, "build_postmortem", never)
+    view = {"agent_id": "beta", "state": "suspicious", "budget_usd": 1.0, "memory_pct": 0}
+    body = brain_similar.for_agent(looping.store, looping.policy, replace(cfg, memory_enabled=True), view, 3)
+    assert body["enabled"] and body["items"]
+
+
+def test_a_stopped_agent_without_an_alert_falls_back_to_the_live_window(sim, cfg, by_pattern):
+    view = {"agent_id": "alpha", "state": "paused", "budget_usd": 1.0, "memory_pct": 0}
+    body = brain_similar.for_agent(sim.store, sim.policy, replace(cfg, memory_enabled=True), view, 3)
+    assert body["enabled"] and body["agent_id"] == "alpha"
+
+
+def test_the_current_incident_starts_at_its_first_alert():
+    """The same grouping as Replay: alerts of one agent with no gap over 60 s are one incident."""
+    class Store:
+        def recent_alerts(self, limit=200):   # newest first, like the real store
+            rows = [(5, "beta", 400), (4, "alpha", 399), (3, "beta", 360), (2, "beta", 300), (1, "beta", 100)]
+            return [{"id": i, "agent_id": a, "created_at": float(t)} for i, a, t in rows]
+
+    assert brain_similar._current_incident_alert(Store(), "beta")["id"] == 2   # 400, 360, 300; 100 is older
+    assert brain_similar._current_incident_alert(Store(), "alpha")["id"] == 4
+    assert brain_similar._current_incident_alert(Store(), "gamma") is None
+
+
 # ── judge providers ─────────────────────────────────────────────────────────
 def test_judge_providers_say_what_is_configured(sim, cfg):
     body = client(sim, cfg).get("/v1/judge/providers").json()
