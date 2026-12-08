@@ -40,10 +40,13 @@ const save = () => fs.writeFileSync(path.join(output, 'responsive-results.json')
    });
    await check('layout-expanded','Phone expanded navigation','Opening navigation still fits the configured 375px viewport.',async()=>{
     await page.getByRole('button',{name:'Open navigation',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Close navigation',exact:true})).toBeVisible();
     const size=await page.evaluate(()=>({clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}));
     if(size.scrollWidth>376)throw new Error('Expanded navigation overflows: '+JSON.stringify(size));
-    await page.getByRole('button',{name:'Close navigation',exact:true}).click();return JSON.stringify(size);
+    return JSON.stringify(size);
    });
+   const closeNavigation=page.getByRole('button',{name:'Close navigation',exact:true});
+   if(await closeNavigation.isVisible()) await closeNavigation.click();
    await check('review','Phone Review beta','Visible Review beta navigates to beta detail without forced clicks.',async()=>{
     const review=page.getByRole('link',{name:'Review beta',exact:true}); if(await review.count()) await review.click(); else await page.getByTestId('agent-card-beta').click();await expect(page).toHaveURL(/\/agents\/beta$/);await expect(page.getByTestId('memory-json-editor')).toBeVisible();return 'Review beta opens real detail; memory editor rendered. Layout fit is evaluated separately.';
    });
