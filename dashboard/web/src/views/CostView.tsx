@@ -27,6 +27,7 @@ const Formula: React.FC<{ text: string }> = ({ text }) => {
   const tokens = text.match(/[A-Za-z_]+|\d+(?:\.\d+)?|[=×−+()/]|\s+/g) ?? [];
   return (
     <code
+      className="cost-formula"
       style={{
         fontFamily: 'var(--font-mono)',
         fontSize: 12,
@@ -34,7 +35,6 @@ const Formula: React.FC<{ text: string }> = ({ text }) => {
         borderRadius: 'var(--radius-indicator)',
         background: 'var(--color-fill)',
         border: '1px solid var(--color-border)',
-        whiteSpace: 'nowrap',
         justifySelf: 'start',
       }}
     >
@@ -75,10 +75,10 @@ const MethodRow: React.FC<MethodRowProps> = ({ title, formula, detail, usd, shar
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
+        className="cost-method-row"
         style={{
           width: '100%',
           display: 'grid',
-          gridTemplateColumns: '150px minmax(0, 290px) minmax(120px, 1fr) 96px 20px',
           alignItems: 'center',
           gap: 'var(--space-4)',
           padding: '14px 4px',
@@ -88,7 +88,7 @@ const MethodRow: React.FC<MethodRowProps> = ({ title, formula, detail, usd, shar
       >
         <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: 13, color }}>{title}</span>
         <Formula text={formula} />
-        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span className="cost-method-share" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ flex: 1, height: 4, background: 'var(--color-border)', borderRadius: 'var(--radius-indicator)' }}>
             <span
               style={{
@@ -121,8 +121,8 @@ const MethodRow: React.FC<MethodRowProps> = ({ title, formula, detail, usd, shar
       </button>
       {open && (
         <p
+          className="cost-method-detail"
           style={{
-            padding: '0 4px 14px 166px',
             fontSize: 13,
             lineHeight: '20px',
             color: 'var(--color-text-secondary)',
@@ -228,7 +228,7 @@ export const CostView: React.FC = () => {
         <>
           <section aria-label="Economic Return Summary" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 className="kpi-label">Economic Return Summary</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr 1fr', gap: 18 }}>
+            <div className="cost-kpis">
               <KpiCard
                 testId="roi-badge"
                 label="Total value saved" detail={metric.savings}

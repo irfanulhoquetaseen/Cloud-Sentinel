@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   History,
   Wrench,
-  Sparkles,
   ArrowLeft,
   Clock,
   Layers,
@@ -459,20 +458,7 @@ export const AgentDetailView: React.FC = () => {
         }}
       >
         {/* Left: Execution Control Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-          <span
-            style={{
-              fontSize: 'var(--type-micro-size)',
-              fontFamily: 'var(--font-mono)',
-              fontWeight: 700,
-              color: 'var(--color-text-muted)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
-            OPERATOR COMMANDS:
-          </span>
-
+        <div role="group" aria-label="Agent controls" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
           <button
             type="button"
             data-testid="command-pause-btn"
@@ -562,7 +548,7 @@ export const AgentDetailView: React.FC = () => {
               opacity: agent?.state === 'killed' ? 0.5 : 1,
             }}
           >
-            <Skull size={14} /> Kill Node
+            <Skull size={14} /> Terminate agent
           </button>
         </div>
 
@@ -728,11 +714,10 @@ export const AgentDetailView: React.FC = () => {
                       fontSize: 'var(--type-micro-size)',
                       fontFamily: 'var(--font-mono)',
                       color: 'var(--color-text-muted)',
-                      textTransform: 'uppercase',
-                      marginBottom: '4px',
+                      marginBottom: 'var(--space-1)',
                     }}
                   >
-                    Reasoning & Detection Evidence:
+                    Reason
                   </div>
                   <p
                     style={{
@@ -775,7 +760,7 @@ export const AgentDetailView: React.FC = () => {
                           fontWeight: 700,
                         }}
                       >
-                        <Sparkles size={14} /> AUTONOMOUS HEAL RECOMMENDATION:
+                        Suggested fix
                       </div>
                       <button
                         type="button"
@@ -821,18 +806,11 @@ export const AgentDetailView: React.FC = () => {
       {/* ───────────────────────────────────────────────────────────────────────────── */}
       {/* Main 12-Column Asymmetric Bento Grid */}
       {/* ───────────────────────────────────────────────────────────────────────────── */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-          gap: 'var(--space-6)',
-          width: '100%',
-        }}
-      >
+      <div className="bento">
         {/* ───────────────────────────────────────────────────────────────────────── */}
         {/* LEFT COLUMN: Verdicts, Tools, Spans, Nodes (col-span-7) */}
         {/* ───────────────────────────────────────────────────────────────────────── */}
-        <div style={{ gridColumn: 'span 7', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+        <div className="col-span-7 agent-detail-column">
           {/* Tool Calls & Operator Overrides */}
           <Panel
             title={`Tool Overrides & Interventions (${agentToolCalls.length})`}
@@ -1162,9 +1140,8 @@ export const AgentDetailView: React.FC = () => {
         {/* ───────────────────────────────────────────────────────────────────────── */}
         {/* RIGHT COLUMN: Telemetry Overview, Memory Editor & History (col-span-5) */}
         {/* ───────────────────────────────────────────────────────────────────────── */}
-        <div style={{ gridColumn: 'span 5', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
-          {/* Node Telemetry Quick Card */}
-          <Panel title={`Node Telemetry: ${id}`} icon={<Cpu size={18} />}>
+        <div className="col-span-5 agent-detail-column">
+          <Panel title="Telemetry" icon={<Cpu size={18} />}>
             {agent && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
                 <div>
