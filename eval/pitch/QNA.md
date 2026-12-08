@@ -24,43 +24,43 @@ Source: [Fresh verification](NUMBERS.md#fresh-verification-deterministic-fallbac
 
 On **70 synthetic incidents**—34 should-stop and 36 healthy—it had **0.914 accuracy**, **0.824 recall**, **1.000 precision** and **0.000 false-positive rate**. It stopped **28 of 34** bad cases and none of the 36 healthy cases. That is evidence for this small corpus, not a production guarantee.
 
-Source: [TJ-F3 reconciliation](NUMBERS.md#tj-f3-reconciliation-source-located-and-reconciled) and [historical judge measurements](NUMBERS.md#historical-judge-and-rag-measurements-not-rerun-here), J1/J6. Original fallback date 2026-11-08, original measurement SHA unrecorded; Tamjid reports score revalidation on 2026-12-08 at `1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a`.
+Source: [TJ-F3 reconciliation](NUMBERS.md#tj-f3-reconciliation--source-located-and-reconciled) and [historical judge measurements](NUMBERS.md#historical-judge-and-rag-measurements--not-rerun-here), J1/J6. Original fallback date 2026-11-08, original measurement SHA unrecorded; Tamjid reports score revalidation on 2026-12-08 at `1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a`.
 
 ## 5. Are the local AI judges safer than those rules?
 
 The measurements do not support that claim. Without memory, **Qwen 7B** had accuracy/FPR **0.529/0.750**, **Qwen 3B 0.500/0.972**, and **Llama 3B 0.486/1.000**. Llama's perfect recall comes with stopping every healthy case. These false-positive rates do not support autonomous production control.
 
-Source: [Historical judge measurements and limits](NUMBERS.md#historical-judge-and-rag-measurements-not-rerun-here), J2/J3/J4/J6. Original local-model runs: 2026-11-30 at source abbreviation `7c8338b`; December 8 score revalidation is separately attributed in answer 4.
+Source: [Historical judge measurements and limits](NUMBERS.md#historical-judge-and-rag-measurements--not-rerun-here), J2/J3/J4/J6. Original local-model runs: 2026-11-30 at source abbreviation `7c8338b`; December 8 score revalidation is separately attributed in answer 4.
 
 ## 6. Did adding RAG improve the judge overall?
 
 No. On Qwen 7B, memory increased recall from **0.824 to 0.971**, but accuracy fell from **0.529/0.514 to 0.486**, and the false-positive rate rose from **0.750/0.778 to 0.972**. It caught more bad cases while stopping almost every healthy case. The leave-one-out corpus has many near copies, which limits generalisation.
 
-Source: [Historical judge and RAG measurements](NUMBERS.md#historical-judge-and-rag-measurements-not-rerun-here), J5/J6. Original memory runs: 2026-12-01; exact measurement HEAD unrecorded. Integration base `4ba7bdf` is not that exact HEAD. December 8 score revalidation is separately attributed in answer 4.
+Source: [Historical judge and RAG measurements](NUMBERS.md#historical-judge-and-rag-measurements--not-rerun-here), J5/J6. Original memory runs: 2026-12-01; exact measurement HEAD unrecorded. Integration base `4ba7bdf` is not that exact HEAD. December 8 score revalidation is separately attributed in answer 4.
 
 ## 7. Why mention better fixes if memory made accuracy worse?
 
 Because the two fix metrics have different denominators. Memory/tool-target identification improved from **15/21 (71%) to 17/21 (81%)**, but fix matches over **all 34** should-stop cases fell from **27/34 (79%) to 25/34 (74%) or 24/34 (71%)**. The subset checks target identity, not whether patch values are correct. It is not an overall fix-quality improvement.
 
-Source: [Balanced TJ-F3 reconciliation](NUMBERS.md#tj-f3-reconciliation-source-located-and-reconciled), J5/J6. Same original memory-run and score-revalidation provenance as answer 6.
+Source: [Balanced TJ-F3 reconciliation](NUMBERS.md#tj-f3-reconciliation--source-located-and-reconciled), J5/J6. Same original memory-run and score-revalidation provenance as answer 6.
 
 ## 8. How much extra latency did memory add?
 
 In the historical paired Qwen 7B runs, p50 went from **1020/1046 ms to 1536/1558 ms**, an increase of **516/512 ms**. The standalone local-model median of **1131 ms** is a separate experiment. PR #86's December 8 rerun reported **469 ms** of added latency; it did not replace the historical times. These are local-PC observations, not cloud-service latency promises.
 
-Source: [Exact provenance and latency reconciliation](NUMBERS.md#tj-f3-reconciliation-source-located-and-reconciled), J4/J5/J6. Historical latency dates remain November 30 and December 1; the December 8 score rerun is at the SHA in answer 4. J6's document commit is `76f49ace067d3731ee415dfae3454c854a075f15`, which is not a benchmark product SHA.
+Source: [Exact provenance and latency reconciliation](NUMBERS.md#tj-f3-reconciliation--source-located-and-reconciled), J4/J5/J6. Historical latency dates remain November 30 and December 1; the December 8 score rerun is at the SHA in answer 4. J6's document commit is `76f49ace067d3731ee415dfae3454c854a075f15`, which is not a benchmark product SHA.
 
 ## 9. What did the judges actually cost, including cloud models?
 
 Rules and local models incurred **no API fee**; hardware and power are excluded. Claude, Gemini and OpenAI-compatible cloud models remain **unmeasured** in this evidence. The approximately **$0.00016 per Claude decision** figure is a prompt-length/pricing estimate, not a measured provider charge, accuracy or latency result.
 
-Source: [TJ-F3 cost reconciliation](NUMBERS.md#tj-f3-reconciliation-source-located-and-reconciled), J6. This answer makes no claim that a cloud provider was run during this rehearsal.
+Source: [TJ-F3 cost reconciliation](NUMBERS.md#tj-f3-reconciliation--source-located-and-reconciled), J6. This answer makes no claim that a cloud provider was run during this rehearsal.
 
 ## 10. What evidence supports retrieval and warehouse performance?
 
 Local SQLite retrieval with hash embeddings measured **40.036 ms median / 48.116 ms p95 at 5,000 documents**, and **85.979 / 106.345 ms at 10,000**, using 30 timed repetitions after warm-up. The separate synthetic million-span warehouse test took **10.67 s to export** and **0.15 s to query/report**, **10.82 s total**. These do not establish hosted Supabase, incremental-export or production performance. In the retrieval-quality table, keyword-only also exceeds the listed hybrid method; we do not claim a universal hybrid improvement.
 
-Source: [Historical retrieval and warehouse measurements](NUMBERS.md#historical-retrieval-and-warehouse-measurements-not-rerun-here), M1/M2/W1. Retrieval latency: 2026-11-30; quality and warehouse: 2026-12-02. Original measurement SHAs are unrecorded; source snapshot H identifies inspected documentation only.
+Source: [Historical retrieval and warehouse measurements](NUMBERS.md#historical-retrieval-and-warehouse-measurements--not-rerun-here), M1/M2/W1. Retrieval latency: 2026-11-30; quality and warehouse: 2026-12-02. Original measurement SHAs are unrecorded; source snapshot H identifies inspected documentation only.
 
 ## Source inspection commands
 
