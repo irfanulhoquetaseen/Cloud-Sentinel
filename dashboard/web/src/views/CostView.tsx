@@ -8,7 +8,6 @@ import { MetricHint, metric } from '../components/MetricHint';
 import { CardHeader, KpiCard, PageHeader, Tabs } from '../components/ui';
 import { Heatmap } from '../components/vizExtra';
 import { burnHeatmap } from '../utils/burn';
-import { fmtCompact } from '../components/charts';
 import { AgentBudgetCards, SavingsPanel } from '../components/CostPanels';
 import { fmtRoi, fmtUsd } from '../utils/costView';
 import { useCountUp } from '../utils/useCountUp';
@@ -176,8 +175,7 @@ export const CostView: React.FC = () => {
         id,
         tasks: data.tasks_by_agent[id]?.tasks ?? 0,
         ok: data.tasks_by_agent[id]?.succeeded ?? 0,
-        cps: data.tasks_by_agent[id]?.cost_per_success_usd ?? 0,
-        spend: fleet.get(id)?.spend_usd ?? data.tasks_by_agent[id]?.spend_usd ?? data.spend_by_agent[id] ?? 0,
+        spend: data.spend_by_agent[id],
         budget: fleet.get(id)?.budget_usd ?? 0,
         saved: data.saved_by_action.filter((a) => a.agent_id === id).reduce((acc, a) => acc + a.usd, 0),
       }))
@@ -248,11 +246,11 @@ export const CostView: React.FC = () => {
 
           <div className="bento" style={{ alignItems: 'start' }}>
             <section className="card card-pad col-span-5" aria-label="When agents burn">
-              <CardHeader title="Token usage by time" sub="Average tokens per minute, last 30 minutes" />
+              <CardHeader title="Token usage by time" sub="Average tokens per minute over the last 30 minutes (UTC)" />
               {heat.rows.length && heat.cols.length ? (
-                <Heatmap testId="burn-heatmap" rows={heat.rows.map((r) => r.toUpperCase())} cols={heat.cols} values={heat.values} format={(v) => `${fmtCompact(v)}/min`} />
+                <Heatmap testId="burn-heatmap" rows={heat.rows.map((r) => r.toUpperCase())} cols={heat.cols} values={heat.values} />
               ) : (
-                <p className="muted">No metrics yet. The grid fills in once agents report spend.</p>
+                <p className="muted">No metrics yet. The grid fills in once agents report token usage.</p>
               )}
             </section>
 
@@ -266,6 +264,7 @@ export const CostView: React.FC = () => {
                     <tr>
                       <th>Agent</th>
                       <th className="num">Tasks</th>
+                      <th className="num">Spend</th>
                       <th className="num"><MetricHint detail={metric.costPerSuccess}>Cost / success</MetricHint></th>
                       <th><MetricHint detail={metric.budget}>Against budget</MetricHint></th>
                       <th className="num">Saved</th>
@@ -278,7 +277,8 @@ export const CostView: React.FC = () => {
                         <tr key={r.id}>
                           <td>{r.id}</td>
                           <td className="num">{r.ok}/{r.tasks}</td>
-                          <td className="num muted">{fmtUsd(r.cps)}</td>
+                          <td className="num">{fmtUsd(r.spend)}</td>
+                          <td className="num muted">{fmtUsd(r.ok > 0 ? r.spend / r.ok : null)}</td>
                           <td style={{ minWidth: 170 }}>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <span style={{ flex: 1, height: 5, borderRadius: 'var(--radius-indicator)', background: 'var(--color-fill)' }}>
