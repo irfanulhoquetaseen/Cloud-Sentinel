@@ -12,28 +12,28 @@ H identifies the version of the source document read, **not** its measurement co
 `Not recorded` means the source does not supply a measurement commit; a document's
 last Git commit is not substituted for it. Historical commands were not rerun here.
 
-## TJ-F3 reconciliation — BLOCKED: source not found in the searched fork
+## TJ-F3 reconciliation — source located and reconciled
 
-Search renewed **2026-12-08T01:08:16+06:00 (Asia/Dhaka)** in `irfanulhoquetaseen/Cloud-Sentinel`. No TJ-F3 PR or authoritative `SUMMARY.md` was located. The visible fork's latest PR was #78; the search covered all 78 PRs (open and closed), all 81 branch names, relevant comments on #73/#77, and the complete Git trees for Tamjid's nine PR heads (#11, #12, #16, #28, #30, #31, #39, #40, #49). None of those trees contains `SUMMARY.md` or a TJ-F3 path. The current fork-main tree at `cf52f6132491766f156c0a16ec711b7f6d2731ce` also contains neither. That main update is merged PR #78 (Supabase guidance / incident retrieval), not TJ-F3. These are search observations at the stated time, not proof that an unpublished or inaccessible source does not exist.
+Reconciled **2026-12-08T20:19:35+06:00 (Asia/Dhaka)** against [TJ-F3 PR #86](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/pull/86), branch `tamjid/tj-f3-summary`, and its [authoritative SUMMARY.md](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/blob/76f49ace067d3731ee415dfae3454c854a075f15/docs/research/SUMMARY.md) (source ID **J6**). The document commit is **`76f49ace067d3731ee415dfae3454c854a075f15`**; it is a source snapshot, not the benchmarked product commit. This is an inspection and reconciliation, not a new judge or harness run by Orin.
 
-Read-only GitHub REST queries used (all scoped to Taseen's fork):
+**Exact provenance:** SUMMARY.md reports that Tamjid reran the scores on **2026-12-08** at product commit **`1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a`** (abbreviated `1b410ab`), on the same local Ollama PC (RTX 4070 SUPER), and obtained the same scores. Its commands are copied under J6 below. This is owner-reported rerun evidence; no per-case raw December 8 transcript is linked by the summary. It preserves the originally recorded answer times; PR #86 reports a new added-latency observation of **469 ms**, rather than the historical **+516/+512 ms**. Do not attribute the historical latency values to the December 8 rerun or replace the original measurement dates/SHAs with the summary's document SHA.
 
-```text
-GET /repos/irfanulhoquetaseen/Cloud-Sentinel/pulls?state=all&sort=updated&direction=desc&per_page=100
-GET /repos/irfanulhoquetaseen/Cloud-Sentinel/branches?per_page=100&page=1
-GET /repos/irfanulhoquetaseen/Cloud-Sentinel/branches?per_page=100&page=2
-GET /repos/irfanulhoquetaseen/Cloud-Sentinel/issues/73/comments?per_page=100
-GET /repos/irfanulhoquetaseen/Cloud-Sentinel/issues/77/comments?per_page=100
-GET /repos/irfanulhoquetaseen/Cloud-Sentinel/git/trees/<candidate-head-sha>?recursive=1
-GET /search/issues?q=repo:irfanulhoquetaseen/Cloud-Sentinel+is:pr+TJ-F3
-GET /search/code?q=repo:irfanulhoquetaseen/Cloud-Sentinel+filename:SUMMARY.md
-```
+| Metric reconciled | TJ-F3 versus the existing ledger | Result and interpretation |
+|---|---|---|
+| Corpus and fallback | 70 synthetic incidents: 34 should-stop, 36 healthy; accuracy 0.914, recall 0.824, FPR 0.000 | Agree. Fallback stops 28/34 bad cases and 0/36 healthy cases; this is corpus-specific, not production accuracy. |
+| Local models without memory | Qwen 7B accuracy/FPR 0.529/0.750; Qwen 3B 0.500/0.972; Llama 3B 0.486/1.000 | Agree. Historical median latencies 1131, 841 and 818 ms agree; $0 means no API fee, excluding hardware and power. |
+| Qwen 7B with memory | Accuracy 0.486; recall rises 0.824 to 0.971; FPR rises 0.750/0.778 to 0.972 | Agree. Accuracy falls from 0.529/0.514 to 0.486; more bad cases stopped comes with almost every healthy case stopped. |
+| Fixes, two different denominators | Memory/tool-target subset improves 15/21 (71%) to 17/21 (81%); all 34 should-stop cases worsen 27/34 (79%) to 25/34 (74%) or 24/34 (71%) | Balanced result. The subset checks target identity, not patch-value correctness; it must not be presented as overall fix improvement. |
+| Memory latency | Historical p50 1020/1046 to 1536/1558 ms, +516/+512 ms | Agree with the historical ablation. Separate from the 1131 ms standalone Qwen 7B baseline and the December 8 469 ms rerun observation. |
+| Cloud judges and cost | Claude, Gemini and OpenAI-compatible models not run; local API fee $0 | No measured cloud accuracy, latency or API cost. The summary's about $0.00016 Claude cost is a prompt/pricing estimate only, not a measured decision. |
 
-The issue search returned only #73's existing blocker description; code search returned no matching file. Main and candidate trees were also inspected directly, so this conclusion does not rely solely on GitHub's search index. No official-repository operation was performed.
+The original fallback measurement date remains **2026-11-08**, with original measurement SHA unrecorded. TM-1 local-model measurements remain **2026-11-30**, commit `7c8338b` (source abbreviation). TM-3 memory measurements remain **2026-12-01**, on its branch with integration base `final-dev` at `4ba7bdf`; that base is not an exact TM-3 measurement HEAD. The separate **2026-12-08 score revalidation** at `1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a` now supplies product provenance for the rerun, without filling historical unknown SHAs by inference. The harness, retrieval and warehouse rows were not rerun or re-certified by TJ-F3.
 
-**No numerical reconciliation with TJ-F3 was possible.** Values below remain the previously sourced OR-2 measurements and historical claims; none is labeled TJ-F3-validated. No replacement value, improvement or matching result is invented. **Next required input:** Tamjid publishes or links the TJ-F3 PR and authoritative summary (including its source SHA). Then compare metric definitions, corpus, provider/model, measurement date, SHA and exact command before choosing pitch values; preserve conflicting historical observations. The user's earlier instruction to record a missing-source blocker remains honored.
+**Historical search:** at 2026-12-08T01:08:16+06:00, the search of 78 visible fork PRs, 81 branch names and candidate trees found no TJ-F3 source. That was a time-scoped observation. PR #86 and the summary above supersede the missing-source blocker; their later discovery does not alter the historical measurements.
 
-**Branch / handoff:** work remains on `orin/final-round-results`, PR #73 targeting fork `main`. The prior main merge (`3a3f92fbdfb118d2e588b255a5954d9d14e07209`) is historical; the newer main tree above was read for source discovery, not merged by this update. Only `eval/pitch/NUMBERS.md` is edited here. Historical measurements are not re-dated or re-certified by this search. Run required pytest and folder guard, push only the subbranch and inspect its current-head CI. Never modify or merge into `main`, never deploy or change the official repository. No PR merge until at least one teammate approves and all five current-head checks pass: `test`, `adapters`, `compose`, `secrets`, `folder-guard`. The missing-source reconciliation remains blocked regardless of CI.
+**Branch / handoff:** `orin/final-round-results`, PR #73 targeting fork `main`. Only `eval/pitch/NUMBERS.md` changes in this reconciliation. Keep all writes/pushes on `orin/` branches; no main push, PR merge, deploy or official-repository change. The source-discovery blocker is resolved; teammate approval and all five current-head checks (`test`, `adapters`, `compose`, `secrets`, `folder-guard`) remain the recorded review gate. Validation for this update is recorded below.
+
+**Reconciliation validation / next:** 2026-12-08T20:23:27+06:00 (Asia/Dhaka), on the unchanged product code at pre-edit branch head `1f9f0c99a4b46017475dea18644185eb33cdd344`: `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B -m pytest -q` passed **1771 tests, 11 skipped, 35 deselected** (165.93 s). `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B .github/folder_guard.py --branch orin/final-round-results --base origin/main` passed for both eval-only PR files (`eval/RESULTS.md` and this ledger); only this ledger is edited in the reconciliation. The test-generated tuning timestamp was restored and `git diff --check` passed. No judge/model measurements were rerun. After the subbranch push, inspect exact-head CI and teammate approvals; do not infer current CI from the historical green head. PR #77's separately authorized single empty retry is `56111d15e5f46d6d64d52091616cec83ad0e2a19` on `orin/release-check`, with an identical tree to its parent; its required CI was observed running after push. Leave approval/merge/release decisions pending.
 
 ## Sources and exact commands
 
@@ -51,6 +51,7 @@ No command containing `--write` is needed to reproduce the displayed metrics.
 | J3 | Same TM-1 source as J2 | `python -m brain.judge_eval --judge ollama --model llama3.2:3b` |
 | J4 | Same TM-1 source as J2 | `python -m brain.judge_eval --judge ollama --model qwen2.5:7b` |
 | J5 | [judge-eval.md: RAG ablation, TM-3](../../docs/research/judge-eval.md#rag-ablation-tm-3-2026-12-01) | `python -m brain.judge_eval --judge ollama --model qwen2.5:7b --memory loo` |
+| J6 | [TJ-F3 SUMMARY.md at `76f49ac`](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/blob/76f49ace067d3731ee415dfae3454c854a075f15/docs/research/SUMMARY.md), December 8 score revalidation at `1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a` | Exact commands below; reported by Tamjid, not executed by Orin in this reconciliation |
 | M1 | [memory/EVAL.md: retrieval latency](../../telemetry/memory/EVAL.md#incident-memory-retrieval-measurements) | `python -m telemetry.memory.benchmark --counts 5000 10000 --repeats 30` |
 | M2 | [memory/EVAL.md: current default thresholds](../../telemetry/memory/EVAL.md#current-default-thresholds-december-2-2026) | `python -m telemetry.memory.eval_retrieval --provider hash` |
 | W1 | [warehouse/BENCHMARK.md](../../integrations/warehouse/BENCHMARK.md) | `python -m integrations.warehouse.benchmark --spans 1000000` |
@@ -59,6 +60,20 @@ No command containing `--write` is needed to reproduce the displayed metrics.
 | P3 | [pitch-numbers.md §3: security](../../docs/research/pitch-numbers.md#3-security--three-detectors-precision-and-recall) | `python -m brain.security measure --cases brain/eval_data/security.jsonl` |
 | P4 | [pitch-numbers.md §5: tick optimization](../../docs/research/pitch-numbers.md#5-the-brain-at-100-agents--where-the-time-went) | `python -m pytest brain/tests/test_perf.py -q -m perf` |
 | P5 | [pitch-numbers.md §8: MCP surface](../../docs/research/pitch-numbers.md#8-the-tool-surface--what-an-operator-can-actually-do) | `python -m pytest brain/tests/test_packaging.py -q -m live` |
+
+J6 lists these exact rerun commands (from the product checkout at `1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a`; Ollama commands need that local service and models):
+
+```bash
+python -m brain.judge_eval --judge fallback
+python -m brain.judge_eval --judge fallback --memory loo
+python -m brain.judge_eval --judge ollama --model qwen2.5:7b
+python -m brain.judge_eval --judge ollama --model qwen2.5:3b
+python -m brain.judge_eval --judge ollama --model llama3.2:3b
+python -m brain.judge_eval --judge ollama --model qwen2.5:7b --memory loo
+python -c "print((950*0.10 + 120*0.50) / 1e6)"
+```
+
+The final command computes the summary's cloud API cost estimate; it performs no provider call. These commands document source provenance and were not run for this ledger edit.
 
 Each source/command ID below resolves to the linked source and exact command above.
 Dates are measurement dates as reported, except the pitch source's dated status is
@@ -99,6 +114,8 @@ captured separately; the verified transcript is recorded in `eval/RESULTS.md` §
 
 ## Historical judge and RAG measurements — not rerun here
 
+J6 separately reports December 8 score revalidation at `1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a` for the judge/RAG scores below. Historical row dates and latency provenance remain unchanged.
+
 All judge rows use the synthetic labelled incident corpus. The fallback results block
 and TM-1/TM-3 experiments are separate runs; they are not evidence of a Claude run.
 
@@ -114,6 +131,7 @@ and TM-1/TM-3 experiments are separate runs; they are not evidence of a Claude r
 | Recall off 0.824; on 0.971 | Same RAG experiment caught more should-stop cases | J5 | 2026-12-01 | Exact measurement HEAD not recorded; source snapshot H |
 | FPR off 0.750/0.778; on 0.972 | Same RAG experiment stopped almost all healthy cases with memory on | J5 | 2026-12-01 | Exact measurement HEAD not recorded; source snapshot H |
 | Fix-target match off 15/21 (71%); on 17/21 (81%) | Memory/tool-target subset only; checks target identity, not correctness of patch values | J5 | 2026-12-01 | Exact measurement HEAD not recorded; source snapshot H |
+| Fix match, all should-stop cases: off 27/34 (79%); on 25/34 (74%) or 24/34 (71%) | Overall fix match worsens despite the targeted-subset improvement above | J5 / J6 | 2026-12-01; scores revalidated 2026-12-08 per J6 | Original TM-3 HEAD not recorded; rerun product `1b410ab1f1094ccb69bb58c3e8dfa4c164131b4a` |
 | Added p50 latency +516/+512 ms | Memory-on minus memory-off latency, runs 1/2 | J5 | 2026-12-01 | Exact measurement HEAD not recorded; source snapshot H |
 
 RAG used SQLite, deterministic hash embeddings and leave-one-out over 70 synthetic
