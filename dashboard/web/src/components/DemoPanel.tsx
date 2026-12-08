@@ -99,7 +99,7 @@ export const DemoPanel: React.FC<Props> = ({ open, onClose }) => {
     if (active.current !== run || controller.signal.aborted) return;
     active.current = null;
     setRunning(false);
-    if (ok) setNote({ tone: 'ok', text: 'Demo finished. Every step waited for the real API state.' });
+    if (ok) setNote({ tone: 'ok', text: 'Demo complete. Open the cost report to see the result.' });
   };
 
   const reset = async () => {
@@ -172,7 +172,7 @@ export const DemoPanel: React.FC<Props> = ({ open, onClose }) => {
             Run the 3 AM incident
           </h2>
           <p className="card-sub">
-            {minimized ? `${doneCount} of ${DEMO_STEPS.length} steps done` : `${doneCount} of ${DEMO_STEPS.length} steps done · every step waits for the real API state`}
+            {doneCount > 0 ? `${doneCount} of ${DEMO_STEPS.length} steps done` : 'Watch the breaker detect and contain a runaway agent.'}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
@@ -226,7 +226,7 @@ export const DemoPanel: React.FC<Props> = ({ open, onClose }) => {
                 {s.detail && <div style={{ fontSize: 12, color: tone.fg, marginTop: 2 }}>{s.detail}</div>}
               </div>
               <span className="chip" style={{ background: tone.bg, color: tone.fg, fontSize: 11 }}>
-                {tone.label}
+                {s.status === 'waiting' ? null : tone.label}
               </span>
             </li>
           );
