@@ -63,14 +63,27 @@ for (const theme of ['light', 'dark']) {
         return value.left >= card.left && value.right <= card.right && value.bottom <= card.bottom;
       })).toBe(true);
 
-      const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
-      const wordmark = await page.locator('.sb .wordmark').boundingBox();
+      const nav = page.getByRole('navigation', { name: 'Main Navigation' });
+      const home = nav.getByRole('link', { name: 'CloudSentinel home' });
+      await expect(home).toHaveAttribute('href', '/fleet');
+      await page.keyboard.press('Tab');
+      await expect(home).toBeFocused();
+      await expect(home).toHaveCSS('outline-style', 'solid');
+      const collapse = nav.getByRole('button', { name: 'Collapse sidebar' });
+      await expect(collapse).toHaveText('Collapse');
+      const lastLink = await nav.getByRole('link', { name: 'Fleet Graph' }).boundingBox();
       const toggle = await collapse.boundingBox();
-      expect(wordmark!.y + wordmark!.height).toBeLessThanOrEqual(toggle!.y);
+      expect(lastLink!.y + lastLink!.height).toBeLessThanOrEqual(toggle!.y);
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target }) => target) }))).toEqual([]);
       await collapse.click();
-      await page.getByRole('button', { name: 'Expand sidebar' }).click();
+      await expect(home).toBeVisible();
+      await expect(nav.locator('.wordmark')).toBeHidden();
+      await nav.getByRole('link', { name: 'Fleet Graph' }).click();
+      await expect(page).toHaveURL(/\/graph$/);
+      await home.click();
+      await expect(page).toHaveURL(/\/fleet$/);
+      await nav.getByRole('button', { name: 'Expand sidebar' }).click();
       await expect(collapse).toBeVisible();
     });
   }

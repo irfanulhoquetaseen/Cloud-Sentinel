@@ -173,7 +173,7 @@ export const IncidentsView: React.FC = () => {
         emptyMessage="Run a monitored task to see any incidents the breaker detects."
         onRetry={retry}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 1fr) minmax(0, 2.4fr)', gap: 'var(--space-4)' }}>
+        <div className="incident-replay-grid">
           {/* Incident list */}
           <div role="listbox" aria-label="Incidents" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxHeight: 560, overflowY: 'auto', paddingRight: 4 }}>
             {baseIncidents.map((inc) => {
@@ -234,7 +234,7 @@ export const IncidentsView: React.FC = () => {
                 />
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+              <div className="incident-replay-controls">
                 <button
                   type="button"
                   onClick={() => {
@@ -257,7 +257,6 @@ export const IncidentsView: React.FC = () => {
                     setT(Number(e.target.value));
                   }}
                   onKeyDown={onScrubKey}
-                  style={{ flex: 1, accentColor: 'var(--color-accent)' }}
                 />
                 <span className="tabular-nums" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--type-micro-size)', color: 'var(--color-text-secondary)' }}>
                   {fmtTime(clamped)}
@@ -273,8 +272,8 @@ export const IncidentsView: React.FC = () => {
               </div>
 
               <div
+                className="incident-snapshot"
                 data-testid="incident-snapshot"
-                style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 'var(--space-3)', backgroundColor: 'var(--color-fill)', borderRadius: 'var(--radius-md)', padding: 'var(--space-4)' }}
               >
                 <div>
                   <div className="kpi-label">State</div>

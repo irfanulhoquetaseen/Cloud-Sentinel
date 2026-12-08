@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import type { FleetResponse } from './src/api/types';
 
 test.describe('Dashboard Smoke E2E Tests', () => {
   test('renders topbar, left navigation, and redirects to /fleet', async ({ page }) => {
@@ -171,4 +172,90 @@ test('idle Fleet offers one demo action and keeps live spend in the budget', asy
   await expect(page.getByRole('region', { name: 'Budget' })).toContainText('Spent');
   await run.click();
   await expect(page.getByRole('dialog', { name: /3 AM incident/ })).toBeVisible();
+});
+
+test.describe('Touch layout', () => {
+  test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+
+  for (const theme of ['light', 'dark']) {
+    test(`fits the dashboard and keeps demo controls tappable in ${theme}`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem('cloudsentinel-theme', value), theme);
+      await page.routeWebSocket('**/v1/stream', (socket) => socket.close());
+      const fleet = await page.request.get('/v1/fleet').then((response) => response.json()) as FleetResponse;
+      await page.route('**/v1/fleet', (route) => route.fulfill({ json: {
+        ...fleet,
+        agents: fleet.agents.map((agent) => ({
+          ...agent,
+          state: agent.agent_id === 'gamma' ? 'killed' : 'healthy',
+          spend_usd: 0,
+          last_verdict: null,
+          exact_repeats: 0,
+        })),
+      } }));
+      await page.route('**/v1/agents/*/memory', (route) => route.fulfill({ json: { version: 1, content: {} } }));
+      const commands: string[] = [];
+      await page.route('**/v1/agents/*/commands', (route) => {
+        commands.push(route.request().postDataJSON().command);
+        return route.fulfill({ json: { id: 1, status: 'pending' } });
+      });
+
+      const assertFits = async () => {
+        await expect.poll(() => page.evaluate(() => ({
+          viewport: window.innerWidth,
+          document: document.documentElement.scrollWidth,
+        }))).toEqual({ viewport: 375, document: 375 });
+      };
+
+      await page.goto('/fleet');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.getByTestId('agent-card-gamma')).toBeVisible();
+      const gamma = page.locator('.fleet-breaker-row').filter({ hasText: 'GAMMA' });
+      await expect(gamma).toContainText(/killed/i);
+      await expect(gamma).not.toContainText(/unavailable/i);
+      await expect(gamma.locator('time')).toHaveCount(0);
+      await assertFits();
+
+      const nav = page.getByRole('navigation', { name: 'Main Navigation' });
+      const home = nav.getByRole('link', { name: 'CloudSentinel home' });
+      const open = nav.getByRole('button', { name: 'Open navigation' });
+      await expect(home).toHaveAttribute('href', '/fleet');
+      await expect(open).toHaveAttribute('aria-expanded', 'false');
+      await open.tap();
+      const close = nav.getByRole('button', { name: 'Close navigation' });
+      await expect(close).toHaveAttribute('aria-expanded', 'true');
+      await assertFits();
+      await nav.getByRole('link', { name: 'Agent Details' }).tap();
+      await expect(page).toHaveURL(/\/agents\/beta$/);
+      await expect(open).toBeVisible();
+      await home.tap();
+      await expect(page).toHaveURL(/\/fleet$/);
+
+      // The open navigation stays behind the demo and both actions receive real touch events.
+      await open.tap();
+      await page.getByRole('button', { name: 'Run the 3 AM demo', exact: true }).tap();
+      const dialog = page.getByRole('dialog', { name: /3 AM incident/ });
+      await dialog.getByRole('button', { name: 'Start demo', exact: true }).tap();
+      await expect.poll(() => commands).toContain('GO_ROGUE');
+      await dialog.getByRole('button', { name: 'Reset demo', exact: true }).tap();
+      await expect(dialog.getByRole('status')).toContainText('Demo reset:');
+      await dialog.getByRole('button', { name: 'Close demo panel' }).tap();
+
+      for (const route of ['/agents/beta', '/approvals', '/incidents', '/cost', '/graph', '/settings?tab=import']) {
+        await page.goto(route);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        if (route === '/agents/beta') await expect(page.getByTestId('memory-json-editor')).toBeVisible();
+        if (route === '/incidents') await expect(page.getByLabel('Replay scrubber')).toBeVisible();
+        if (route === '/cost') {
+          await expect(page.getByTestId('roi-badge')).toBeVisible();
+          await assertFits();
+          for (const name of ['By agent', 'Attribution']) {
+            await page.getByRole('tab', { name }).tap();
+            await assertFits();
+          }
+        }
+        if (route === '/graph') await expect(page.locator('.react-flow__node').first()).toBeVisible();
+        await assertFits();
+      }
+    });
+  }
 });

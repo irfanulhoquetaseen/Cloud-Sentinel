@@ -238,21 +238,21 @@ function FleetTelemetry({ fleetQ, roiQ, metricsQ, callsQ, healsQ, minutes, setMi
               const stopped = agent.state === 'paused' || agent.state === 'killed';
               const verdict = agent.last_verdict;
               const reason = agent.state === 'healthy' ? 'Within baseline' :
-                verdict?.reason || (agent.exact_repeats > 1 ? `Repeated operation ${agent.exact_repeats}×` : 'Reason unavailable');
+                verdict?.reason?.trim() || (agent.exact_repeats > 1 ? `Repeated operation ${agent.exact_repeats}×` : null);
               const stateTime = stopped ? verdict?.created_at : agent.updated_at;
               const timestamp = stateTime ? new Date(stateTime) : null;
               return (
                 <li key={agent.agent_id} className="fleet-breaker-row">
                   <strong className="mono">{agent.agent_id.toUpperCase()}</strong>
                   <StateBadge state={agent.state} />
-                  <span className="fleet-breaker-reason" title={reason}>{reason}</span>
+                  {reason && <span className="fleet-breaker-reason" title={reason}>{reason}</span>}
                   {timestamp && Number.isFinite(timestamp.getTime()) ? (
                     <time dateTime={timestamp.toISOString()} title={timestamp.toLocaleString()}>
                       {stopped ? 'Since' : 'Seen'} {timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </time>
-                  ) : <span className="muted">Time unavailable</span>}
+                  ) : null}
                   {agent.state !== 'healthy' && (
-                    <Link className="btn btn-sm" aria-label={`Review ${agent.agent_id}`} to={`/agents/${agent.agent_id}`}>Review</Link>
+                    <Link className="btn btn-sm fleet-breaker-action" aria-label={`Review ${agent.agent_id}`} to={`/agents/${agent.agent_id}`}>Review</Link>
                   )}
                 </li>
               );

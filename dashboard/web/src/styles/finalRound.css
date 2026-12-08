@@ -18,6 +18,7 @@
 .fr-stack, .fr-tight {
   display: grid;
   align-content: start;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 
@@ -215,9 +216,9 @@
 .fr-switch { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; font-weight: 600; }
 .fr-switch input { width: var(--space-4); height: var(--space-4); accent-color: var(--color-accent); }
 .fr-field-error { color: var(--color-danger) !important; }
-.fr-dropzone { display: grid; justify-items: center; text-align: center; gap: var(--space-2); padding: var(--space-6); border: 1px dashed var(--color-control-border); border-radius: var(--radius-md); background: var(--color-surface-elevated); }
+.fr-dropzone { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: var(--space-2); padding: var(--space-6); border: 1px dashed var(--color-control-border); border-radius: var(--radius-md); background: var(--color-surface-elevated); }
 .fr-dropzone label { font-weight: 600; }
-.fr-dropzone input { max-width: 100%; }
+.fr-dropzone input { min-width: 0; max-width: 100%; }
 .fr-dropzone input::file-selector-button {
   border: 1px solid var(--color-control-border);
   border-radius: var(--radius-sm);
