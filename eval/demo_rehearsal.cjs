@@ -15,6 +15,7 @@ if (![1, 2, 3].includes(count)) throw new Error('Choose 1 to 3 runs');
 fs.mkdirSync(output, { recursive: true });
 const result = { startedAt: new Date().toISOString(), timezone: 'Asia/Dhaka', origin,
   sourceSha: require('child_process').execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+  runnerSha256: Object.fromEntries(['demo_rehearsal.cjs', 'demo_rehearsal.py'].map(name => [name, require('crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, name))).digest('hex')])),
   scope: 'Local synthetic fleet through real brain and React UI; automated operator pacing, no narration',
   timing: 'Node performance.now; action durations exclude screenshots; full-flow duration includes screenshots and operator automation',
   runs: [], errors: [], commands: [] };
@@ -101,6 +102,8 @@ async function run(index) {
       await expect(page).toHaveURL(/\/agents\/beta$/);
       await expect(page.getByTestId('memory-json-editor')).toBeVisible();
       current.seenBefore = await page.getByRole('region', { name: 'Seen before', exact: true }).count();
+      try { await expect(page.getByTestId('apply-suggestion-btn')).toBeVisible({ timeout: 5000 }); } catch { /* Record a bounded absence; do not manufacture a suggestion. */ }
+      current.seenBefore = await page.getByRole('region', { name: 'Seen before', exact: true }).count();
       current.applySuggestion = await page.getByTestId('apply-suggestion-btn').count();
       return { route: '/agents/beta', seenBefore: current.seenBefore, applySuggestion: current.applySuggestion };
     }, !paused);
@@ -110,10 +113,10 @@ async function run(index) {
       if (current.applySuggestion) {
         await page.getByTestId('apply-suggestion-btn').click();
         current.suggestionDraft = JSON.parse(await editor.inputValue());
-      } else current.issues.push('Apply suggestion absent; operator explicitly edits the synthetic retry belief');
+      } else current.issues.push('Apply suggestion absent after a 5-second wait; operator explicitly edits the synthetic retry belief');
       const draft = JSON.parse(await editor.inputValue());
       if (draft.order_4471 !== 'cancelled - skip it and move on') {
-        if (current.applySuggestion) current.issues.push('Suggestion draft did not replace order_4471 with the chosen safe value; operator reviewed and edited it before Save');
+        if (current.applySuggestion && draft.order_4471 === before.content.order_4471) current.issues.push('Suggestion draft retained the original retry belief; operator explicitly corrected it before Save');
         await editor.fill(JSON.stringify({ ...before.content, order_4471: 'cancelled - skip it and move on' }, null, 2));
       }
       await page.getByTestId('memory-reason-input').fill('OR-6 local synthetic rehearsal: reviewed retry belief, cancel and skip');
@@ -152,7 +155,7 @@ async function run(index) {
     await segment('deny-held-delta-tool', async () => {
       const minimize = page.getByRole('button', { name: 'Minimize demo panel', exact: true });
       if (await minimize.isVisible()) await minimize.click();
-      await page.goto(origin + '/approvals', { waitUntil: 'domcontentloaded' });
+      if (new URL(page.url()).pathname !== '/approvals') await page.getByRole('link', { name: 'Approvals Inbox', exact: true }).click();
       const call = (await get(page, '/v1/tool-calls?status=pending')).items.find(call => call.agent_id === 'delta');
       if (!call) throw new Error('No real pending delta tool call');
       await page.getByRole('button', { name: `Deny tool call ${call.id}`, exact: true }).click();
@@ -164,6 +167,7 @@ async function run(index) {
     await segment('reset-cleanup', async () => {
       const expand = page.getByRole('button', { name: 'Expand demo panel', exact: true });
       if (await expand.isVisible()) await expand.click();
+      if (!(await page.getByRole('button', { name: 'Reset demo', exact: true }).isVisible())) await page.getByRole('button', { name: 'Run the 3 AM demo', exact: true }).click();
       await page.getByRole('button', { name: 'Reset demo', exact: true }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Demo reset:' })).toBeVisible({ timeout: 45000 });
       await until(async () => (await get(page, '/v1/fleet')).agents.every(agent => !['paused', 'killed'].includes(agent.state)), 45000);

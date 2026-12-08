@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from datetime import datetime, timezone, timedelta
 import json
 import os
@@ -84,6 +85,7 @@ def main() -> int:
     output.mkdir(parents=True)
     summary = {"startedAt": datetime.now(timezone(timedelta(hours=6))).isoformat(timespec="seconds"),
                "sourceSha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+               "runnerSha256": {name: hashlib.sha256((ROOT / "eval" / name).read_bytes()).hexdigest() for name in ["demo_rehearsal.py", "demo_rehearsal.cjs"]},
                "branch": branch, "runtime": str(runtime), "api": api, "web": origin,
                "settings": {key: env[key] for key in ["JUDGE_PROVIDER", "CS_MEMORY_ENABLED", "CS_EMBED_PROVIDER", "CS_API_HOST", "CS_API_PORT", "CS_API_URL", "LOCAL_DB_PATH"]},
                "scope": "Local real brain/API and synthetic FakeFleet; no mocked routes or judge fixture; no deployment", "commands": [], "cleanup": []}
