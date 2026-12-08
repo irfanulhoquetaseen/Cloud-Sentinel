@@ -122,15 +122,17 @@ async function runVariant(width, theme) {
     const after = await get(page, '/v1/agents/beta/memory');
     return `Saved version ${before.version} -> ${after.version}; separate Resume observed; synthetic order retry belief replaced.`;
   }, !review);
-  await check('complete', 'Full 3 AM sequence', 'All eight steps finish and route reaches Approvals, with a real ROI value.', 'Alif (demo sequencing); Tamjid (brain/control)', async () => {
+  await check('complete', 'Full 3 AM sequence', 'All eight steps finish on Approvals; gamma is killed, delta has a pending tool call, and ROI is readable.', 'Alif (demo sequencing); Tamjid (brain/control)', async () => {
     await page.getByRole('button', { name: 'Expand demo panel', exact: true }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Demo finished. Every step waited for the real API state.' })).toBeVisible({ timeout: 90000 });
+    await expect(page.getByRole('status').filter({ hasText: /^(Demo complete\. Open the cost report to see the result\.|Demo finished\. Every step waited for the real API state\.)$/ })).toBeVisible({ timeout: 90000 });
     const states = await page.locator('[data-testid^="demo-step-"]').evaluateAll(items => items.map(item => ({ step: item.dataset.testid, status: item.dataset.status })));
     expect(states.length).toBe(8); expect(states.every(s => s.status === 'done')).toBe(true);
     expect(page.url()).toContain('/approvals');
     const roi = await get(page, '/v1/roi');
     await waitFor(async () => (await get(page, '/v1/fleet')).agents.find(a => a.agent_id === 'gamma').state === 'killed', 30000);
-    return JSON.stringify({ states, route: '/approvals', saved_usd: roi.saved_usd, gamma: 'killed' });
+    await waitFor(async () => (await get(page, '/v1/tool-calls?status=pending')).items.some(call => call.agent_id === 'delta'), 60000);
+    const pendingDelta = (await get(page, '/v1/tool-calls?status=pending')).items.filter(call => call.agent_id === 'delta').map(call => call.id);
+    return JSON.stringify({ states, route: '/approvals', saved_usd: roi.saved_usd, gamma: 'killed', pendingDeltaIDs: pendingDelta });
   }, !fixed);
   await check('reset', 'Reset demo cleanup', 'Reset restores Start, clears all four memories and leaves no paused/killed agents.', 'Alif (Reset UI); Tamjid (reset/control)', async () => {
     const expand = page.getByRole('button', { name: 'Expand demo panel', exact: true });
