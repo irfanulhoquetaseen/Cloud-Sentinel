@@ -395,3 +395,12 @@ Live runners intentionally exit nonzero for the recorded responsive/control fail
 ### Live verdict
 
 **DO NOT SHIP as phone-ready.** The selected 1280px synthetic demo passes in both themes. Phone end-to-end is blocked by reproducible responsive/control issues; Seen before remains dependent on TJ-F1 and a later authorized redeploy. No release action is authorized or performed.
+
+
+---
+
+## Final retest — execution checkpoint
+
+Started 2026-12-08T23:59:26+06:00 (Asia/Dhaka) on `orin/final-retest`, from latest fetched Taseen fork main **`e56c9bab8a096cf02061bb13ddefe5a503ee6743`**. Earlier report sections above are preserved as historical evidence. Requested scope: DQA-06, DQA-10–13, hosted synthetic 3 AM demo, positive Seen before, and the phone responsive script. **User clarification:** AL-F4 and its post-deployment Cost & ROI retest are **PENDING**; continue other checks and report GO/NO-GO without treating that scope as passed. No AL-F4 PR/branch or authoritative deployment record was located during preflight (fork latest PR #89 enables live memory); no deployment is performed here.
+
+**Handoff / authorization:** only eval evidence/helpers/report changes, branch push and PR to fork main. No merge, direct main push, official sync or deployment. Local services are isolated; the live synthetic demo's UI commands/Reset are explicitly requested. Preserve original observations and distinguish local source SHA from unverified deployed revisions. Execution results, commands and final verdict are appended after the checks.
