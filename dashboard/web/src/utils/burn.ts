@@ -44,7 +44,7 @@ export function aggregateField(metrics: MetricRow[], field: NumericField, max = 
 
 /** Average tokens/min in shared time buckets. Missing samples stay distinct from zero. */
 export function burnHeatmap(metrics: MetricRow[], cols = 8): { rows: string[]; cols: string[]; values: (number | null)[][] } {
-  const samples = metrics.map((metric) => ({ metric, time: Date.parse(metric.created_at) }))
+  const samples = metrics.map((metric) => ({ metric, time: Math.floor(Date.parse(metric.created_at) / 1000) }))
     .filter(({ time, metric }) => Number.isFinite(time) && Number.isFinite(metric.tokens_per_min));
   if (!samples.length || cols < 1) return { rows: [], cols: [], values: [] };
 
@@ -63,8 +63,8 @@ export function burnHeatmap(metrics: MetricRow[], cols = 8): { rows: string[]; c
     totals.set(metric.agent_id, agent);
   }
 
-  const stamps = [...bucketEnds.values()].map((time) => new Date(time).toISOString());
-  const labels = [16, 19, 23].map((end) => stamps.map((stamp) => stamp.slice(11, end)));
+  const stamps = [...bucketEnds.values()].map((time) => new Date(time * 1000).toISOString());
+  const labels = [16, 19].map((end) => stamps.map((stamp) => stamp.slice(11, end)));
   const colsByTime = labels.find((candidate) => new Set(candidate).size === candidate.length) ?? stamps;
   const rows = [...totals.keys()].sort();
   return {

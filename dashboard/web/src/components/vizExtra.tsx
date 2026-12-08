@@ -186,6 +186,7 @@ function heatColor(position: number) {
 }
 
 const tokenRate = new Intl.NumberFormat('en-US', { maximumFractionDigits: 20 });
+const legendRate = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
 function HeatCell({ value, row, column, shade }: { value: number | null; row: string; column: string; shade: number }) {
   const reading = value === null ? 'No sample' : `${tokenRate.format(value)} tokens/min`;
@@ -237,7 +238,7 @@ export const Heatmap: React.FC<{
           {[0, 0.25, 0.5, 0.75, 1].map((shade) =>
             <span key={shade} style={{ background: heatColor(high === low ? 0.5 : shade) }} />)}
         </span>
-        {visible.length > 0 && <span>{tokenRate.format(low)}–{tokenRate.format(high)}</span>}
+        {visible.length > 0 && <span>{legendRate.format(low)}–{legendRate.format(high)}</span>}
       </div>
     </div>
   );
