@@ -135,7 +135,8 @@ def test_an_unhealthy_agent_does_not_match_its_own_current_incident(looping, cfg
     own = [f"verdict:{verdict['id']}", f"incident:{alert['id']}", f"postmortem:{alert['id']}#1"]
     memory["matches"] = [match(i) for i in own] + [match("verdict:99999"), match("demo:shopbd:a")]
     body = client(looping, cfg, memory_enabled=True).get("/v1/agents/beta/similar-incidents?k=10").json()
-    assert [i["doc"]["doc_id"] for i in body["items"]] == ["verdict:99999", "demo:shopbd:a"]
+    # equal scores: since TJ-F1 a semantic loop also searches infinite_loop, and ties are then sorted by id
+    assert sorted(i["doc"]["doc_id"] for i in body["items"]) == ["demo:shopbd:a", "verdict:99999"]
 
 
 def test_a_healthy_agent_excludes_nothing(sim, cfg, memory):
@@ -490,7 +491,33 @@ C3 = ("provider", "similar_incidents")
 def test_the_engine_saves_the_provider_on_its_verdicts(looping):
     verdict = looping.store.recent_verdicts(limit=1, agent_id="beta")[0]
     assert verdict["provider"] == "fallback"
-    assert "similar_incidents" not in verdict   # the fallback judge never reads memory
+    assert "similar_incidents" not in verdict   # memory is off in this test
+
+
+def test_with_memory_on_the_free_demo_verdict_shows_seen_before(cfg, memory):
+    """TJ-F1: JUDGE_PROVIDER=fallback + CS_MEMORY_ENABLED=true (the Render demo). The saved PAUSE
+    verdict and /v1/verdicts carry the matches; the decision is what the fallback decides anyway."""
+    from brain.tests.conftest import Sim
+
+    memory["matches"] = [match("demo:shopbd:orders-loop-02", 0.95, "infinite_loop"),
+                         match("demo:shopbd:orders-loop-04", 0.9, "infinite_loop")]
+    runs = {}
+    for memory_on in (False, True):
+        sim = Sim(replace(cfg, memory_enabled=memory_on))
+        sim.now = time.time() - 30
+        sim.fleet.go_rogue("beta", "paraphrase_loop", sim.now)
+        sim.run(30)
+        runs[memory_on] = sim
+    off = runs[False].store.recent_verdicts(limit=1, agent_id="beta")[0]
+    on = runs[True].store.recent_verdicts(limit=1, agent_id="beta")[0]
+    assert "similar_incidents" not in off
+    assert [m["doc_id"] for m in on["similar_incidents"]] == ["demo:shopbd:orders-loop-02",
+                                                               "demo:shopbd:orders-loop-04"]
+    assert all(call["exclude"] == set() for call in memory["calls"])
+    same = ("source", "provider", "action", "confidence", "pattern", "reason", "suggested_fix")
+    assert {k: on[k] for k in same} == {k: off[k] for k in same}
+    shown = client(runs[True], cfg).get("/v1/verdicts").json()["items"]
+    assert next(v for v in shown if v["agent_id"] == "beta")["similar_incidents"] == on["similar_incidents"]
 
 
 def test_the_engine_saves_what_the_llm_judge_read(sim, cfg, monkeypatch):
