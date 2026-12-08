@@ -406,3 +406,122 @@ Started 2026-12-08T23:59:26+06:00 (Asia/Dhaka) on `orin/final-retest`, from late
 **Handoff / authorization:** only eval evidence/helpers/report changes, branch push and PR to fork main. No merge, direct main push, official sync or deployment. Local services are isolated; the live synthetic demo's UI commands/Reset are explicitly requested. Preserve original observations and distinguish local source SHA from unverified deployed revisions. Execution results, commands and final verdict are appended after the checks.
 
 **Execution checkpoint 2026-12-09T00:04:01+06:00:** local DQA-06, DQA-10–13 and their Replay/import dependencies passed. The first hosted runner still expected retired completion copy; its first completion screenshot shows all eight steps done and the current “Demo complete. Open the cost report to see the result.” message. Preserve that initial runner failure as instrumentation evidence, update the assertion to current copy, and perform a separate authoritative live run. Independent phone probes will also measure expanded navigation. AL-F4/Cost & ROI remain pending per user instruction.
+
+
+### Final retest results — 8–9 December 2026 (Asia/Dhaka)
+
+Prepared **2026-12-09T00:26:19+06:00**. The local targeted run began **2026-12-08T23:59:43.989460+06:00** and ended **2026-12-09T00:01:15.090074+06:00**, crossing midnight. The corrected hosted matrix ran **2026-12-09T00:08:51+06:00–2026-12-09T00:12:24+06:00**; final phone probes ran **2026-12-09T00:14:15+06:00–2026-12-09T00:14:37+06:00**. Raw JSON retains UTC timestamps where emitted by Node; all dates displayed here use UTC+06:00.
+
+**Verdict: GO for the specifically retested local/dashboard/demo/phone flows at the observed times; NO-GO for complete final sign-off.** AL-F4 deployment and its post-deployment **Cost & ROI page retest remain PENDING by explicit user instruction**. The exact deployed frontend/backend Git SHA is not exposed/verified, and a later shared-live-state change means sustained Reset cleanliness is not certified. These are open limits; none is represented as a passing Cost & ROI check. No merge or deployment is authorized by this report.
+
+#### Source and environment provenance
+
+| Scope | Actual source / environment | Evidence |
+|---|---|---|
+| Application source under local test | Latest fetched fork main `e56c9bab8a096cf02061bb13ddefe5a503ee6743`, branch `orin/final-retest`; no product-source edits | [Context](evidence/final-context.json) |
+| Local targeted helpers | `8cf63f7acf9fb07dbbda4e8592a683cb0fb1089e`; fresh SQLite databases, real brain/API/FakeFleet, memory on, hash embeddings | [Local session / exact commands / cleanup](evidence/final-local/session.json) |
+| Local C3 provider | Unchanged `dashboard/design/fixtures/local-judge.py` deterministic loopback fixture and **unchanged** `structured-fix.csv` (`infinite_loop`); adapter name `local-rehearsal`, baseline disabled for this original fixture phase as in OR-3 | [C3 results](evidence/final-local/c3-results.json) |
+| Corrected hosted matrix | Local runner snapshot `683235c719ca7b9407bab9a25d9b43210c984d1c`; live URL `https://cloudsentinel-sigma.vercel.app`, health `mode=fake`, `judge=fallback`; 1280×800 and 375×812, light/dark, Chrome `158.0.8127.108` | [Live results / commands](evidence/final-live-recheck/results.json) |
+| Final independent phone probes | Runner snapshot `43b51d4efc9380ee6a396f73318209ecdf497ea7`; configured 375×812 Chromium mobile/touch emulation, light/dark; not a physical handset | [Phone results](evidence/final-phone-recheck/responsive-results.json) |
+| Deployed revision | **Not verified.** Frontend asset names `/assets/index-m0XEMBK-.js` and `/assets/index-Bpu8OsmK.css` were recorded at preflight and the later cleanup read; an asset fingerprint is not a Git SHA | [Context](evidence/final-context.json), [later read](evidence/final-cleanup.json) |
+
+All application/order/incident data is synthetic. No cloud-model quality, cost or latency was measured. The C3 fixture proves protocol/UI behavior only; its output is not a real OpenAI model evaluation. No live settings, models, seed data, fixtures, thresholds or production configuration were changed. The local phase settings and service commands are recorded, including the fixture-only baseline flag.
+
+#### Requested local cases and dependencies
+
+| Case | Status | Actual observation | Date/time, Asia/Dhaka | Screenshot / raw evidence |
+|---|---|---|---|---|
+| DQA-06 | PASS | Beta paused; 3 ranked matches; Resume enabled; fallback Seen before visible | 2026-12-08T23:59:49+06:00–2026-12-08T23:59:57+06:00 | [PNG](evidence/final-local/fallback-DQA-06.png) |
+| DQA-07 | PASS | Detail/Replay each show 3; same ordered doc IDs at five samples through 65.037 s, including after the 60 s live-span window; post-mortem HTTP 200. | 2026-12-08T23:59:57+06:00–2026-12-09T00:01:02+06:00 | [PNG](evidence/final-local/fallback-DQA-07.png) |
+| DQA-13 | PASS | Real backend stopped; Waking up the demo server (up to ~1 min)… visible; connection-lost banner absent | 2026-12-09T00:01:03+06:00–2026-12-09T00:01:04+06:00 | [PNG](evidence/final-local/waking-DQA-13.png) |
+| DQA-09 | PASS | Unchanged structured-fix.csv imported 1 row (0 skipped/errors); unchanged loopback judge fixture active as local-rehearsal. Setup dependency. | 2026-12-09T00:01:06+06:00–2026-12-09T00:01:07+06:00 | [PNG](evidence/final-local/c3-DQA-09.png) |
+| DQA-10 | PASS | Seen before rendered; focused draft has stored fix; server version remains 1; no auto-save | 2026-12-09T00:01:07+06:00–2026-12-09T00:01:13+06:00 | [PNG](evidence/final-local/c3-DQA-10.png) |
+| DQA-11 | PASS | 3 Replay matches; C3 callout; fix routes to focused Detail draft; server version unchanged | 2026-12-09T00:01:13+06:00–2026-12-09T00:01:13+06:00 | [PNG](evidence/final-local/c3-DQA-11.png) |
+| DQA-12 | PASS | Saved version=2, order_4471=cancelled - skip it and move on; stayed paused before manual Resume; state after=probation | 2026-12-09T00:01:13+06:00–2026-12-09T00:01:14+06:00 | [PNG](evidence/final-local/c3-DQA-12.png) |
+
+**Five requested cases (DQA-06, 10, 11, 12, 13) pass; two setup/Replay dependencies (DQA-07 and 09) also pass.** [Parity samples](evidence/final-local/parity-samples.json) retain the exact document IDs and timestamps. DQA-06 opened Detail before the rogue trigger, so it exercises the merged empty-result refresh as well as the recorded-incident retrieval. DQA-10/11 now positively exercise Use this fix with the original audit CSV; no pattern-rewritten supplemental fixture was needed. The persisted memory version remained 1 until explicit Save, then became 2; the agent stayed paused before separate Resume, after which it was probation. DQA-13 stopped only the temporary local brain, retained Vite, and observed real proxy **HTTP 502** with the waking message and no connection-lost banner. This does not certify every hosted cold-start condition. All isolated local processes and the fixture server were stopped.
+
+Raw case details: [fallback](evidence/final-local/fallback-results.json), [C3](evidence/final-local/c3-results.json), [backend refusal](evidence/final-local/waking-results.json).
+
+#### Hosted 3 AM demo and Seen before — corrected authoritative run
+
+| Variant | Checks | Seen before on beta Review | Observed completed flow | Time range, Asia/Dhaka | Evidence |
+|---|---|---|---|---|---|
+| 1280-light | 7/7 PASS | Present (required positive check) | beta paused → explicit Save → separate Resume; 8 steps done; gamma killed; pending delta call; Approvals; readable ROI; Reset | 2026-12-09T00:08:51+06:00–2026-12-09T00:09:55+06:00 | [Review](evidence/final-live-recheck/1280-light-review.png), [complete](evidence/final-live-recheck/1280-light-complete.png), [Reset](evidence/final-live-recheck/1280-light-reset.png) |
+| 1280-dark | 7/7 PASS | Present (required positive check) | beta paused → explicit Save → separate Resume; 8 steps done; gamma killed; pending delta call; Approvals; readable ROI; Reset | 2026-12-09T00:09:56+06:00–2026-12-09T00:10:43+06:00 | [Review](evidence/final-live-recheck/1280-dark-review.png), [complete](evidence/final-live-recheck/1280-dark-complete.png), [Reset](evidence/final-live-recheck/1280-dark-reset.png) |
+| 375-light | 7/7 PASS | Present (required positive check) | beta paused → explicit Save → separate Resume; 8 steps done; gamma killed; pending delta call; Approvals; readable ROI; Reset | 2026-12-09T00:10:44+06:00–2026-12-09T00:11:35+06:00 | [Review](evidence/final-live-recheck/375-light-review.png), [complete](evidence/final-live-recheck/375-light-complete.png), [Reset](evidence/final-live-recheck/375-light-reset.png) |
+| 375-dark | 7/7 PASS | Present (required positive check) | beta paused → explicit Save → separate Resume; 8 steps done; gamma killed; pending delta call; Approvals; readable ROI; Reset | 2026-12-09T00:11:35+06:00–2026-12-09T00:12:24+06:00 | [Review](evidence/final-live-recheck/375-dark-review.png), [complete](evidence/final-live-recheck/375-dark-complete.png), [Reset](evidence/final-live-recheck/375-dark-reset.png) |
+
+**28/28 corrected hosted checks pass**, with no uncaught page errors or same-origin HTTP 4xx/5xx recorded by the runner's scoped listeners. This is four variants of one synthetic journey, not 28 independent production incidents or a judge-accuracy score. The complete step uses the current completion copy and also waits for gamma killed and a pending delta tool call, rather than trusting the banner alone. No routes were mocked, no forced clicks or hidden-element access were used. Phone navigation is opened through its normal control when needed.
+
+ROI is read only as part of the existing demo step. **The Cost & ROI page/post-AL-F4 retest is not performed.** The service has persistent cumulative counters and approval history; pending delta IDs can be reused across observations. Do not count each variant as a fresh financial intervention, promote the raw lifetime saved_usd to per-run/customer savings, or treat the displayed snapshot as post-AL-F4 accounting verification. Live Use this fix is not claimed here; the positive Use this fix path is the explicitly labeled local original-fixture test above.
+
+The primary matrix's initial load-width check is supplementary. The independent probe below waits for the beta card after loading before taking its configured-width measurements; use those results for loaded phone fit.
+
+#### Independent phone responsive script — final visual capture
+
+| Case | Status | Actual | Time, Asia/Dhaka | Screenshot |
+|---|---|---|---|---|
+| 375-light-responsive-layout | PASS | {"innerWidth":375,"clientWidth":375,"scrollWidth":375,"theme":"light"} | 2026-12-09T00:14:19+06:00 | [PNG](evidence/final-phone-recheck/375-light-responsive-layout.png) |
+| 375-light-responsive-layout-expanded | PASS | {"clientWidth":375,"scrollWidth":375} | 2026-12-09T00:14:19+06:00 | [PNG](evidence/final-phone-recheck/375-light-responsive-layout-expanded.png) |
+| 375-light-responsive-review | PASS | Review beta opens real detail; memory editor rendered. Layout fit is evaluated separately. | 2026-12-09T00:14:19+06:00 | [PNG](evidence/final-phone-recheck/375-light-responsive-review.png) |
+| 375-light-responsive-reset | PASS | Reset reachable and succeeded in phone viewport. | 2026-12-09T00:14:20+06:00 | [PNG](evidence/final-phone-recheck/375-light-responsive-reset.png) |
+| 375-dark-responsive-layout | PASS | {"innerWidth":375,"clientWidth":375,"scrollWidth":375,"theme":"dark"} | 2026-12-09T00:14:32+06:00 | [PNG](evidence/final-phone-recheck/375-dark-responsive-layout.png) |
+| 375-dark-responsive-layout-expanded | PASS | {"clientWidth":375,"scrollWidth":375} | 2026-12-09T00:14:32+06:00 | [PNG](evidence/final-phone-recheck/375-dark-responsive-layout-expanded.png) |
+| 375-dark-responsive-review | PASS | Review beta opens real detail; memory editor rendered. Layout fit is evaluated separately. | 2026-12-09T00:14:32+06:00 | [PNG](evidence/final-phone-recheck/375-dark-responsive-review.png) |
+| 375-dark-responsive-reset | PASS | Reset reachable and succeeded in phone viewport. | 2026-12-09T00:14:32+06:00 | [PNG](evidence/final-phone-recheck/375-dark-responsive-reset.png) |
+
+**8/8 final phone checks pass.** In both themes the loaded document's clientWidth and scrollWidth are **375 px**, with navigation closed and expanded. The expanded frame is captured before navigation closes, after the Close navigation control is visible. Review and UI Reset are reachable with normal interaction. The full 375 px demo also passed in the primary matrix. This closes the earlier observed 661 px/intercepted-Reset findings for the specific currently observed emulated flow; it is not a universal mobile, pixel-baseline or accessibility certification.
+
+#### Preserved earlier probes and later cleanup finding
+
+- [Initial hosted probe](evidence/final-live/results.json): **24 PASS / 4 FAIL**, retained unchanged. All four failures are the retired `Demo finished. Every step waited for the real API state.` text assertion. The observed deployed text is `Demo complete. Open the cost report to see the result.`; the first failed screenshot shows eight steps done. The old raw owner hints are inherited from the original helper and do not make these four independent product defects. The runner is pinned at `8cf63f7acf9fb07dbbda4e8592a683cb0fb1089e`; the corrected complete-state assertions and a separate full matrix are pinned at `683235c719ca7b9407bab9a25d9b43210c984d1c`. No failed row was edited into a pass.
+- [First independent phone probe](evidence/final-phone/responsive-results.json): **8 PASS**, also preserved. It measured width with navigation open, then closed it before saving the expanded-state screenshot. The final rerun changes only screenshot/visibility ordering and supplies the unambiguous open-navigation frames; it does not inflate the coverage count by adding both runs together.
+- **Later shared-live-state change:** [read-only snapshot](evidence/final-cleanup.json) at **2026-12-09T00:16:40+06:00** found beta paused and its memory non-empty, after the immediate Reset checks had passed. Before the final cleanup at **00:20:04+06:00**, gamma was also killed and beta memory had changed again. The action snapshot includes a beta MEMORY_EDIT at **00:18:54+06:00**, after this runner's phone actions ended at 00:14:37. The cause/actor of these later changes is not established; automatic or concurrent activity cannot be ruled out. This is an open fixture/state-control finding for Tamjid/Taseen, not a confirmed regression attributed to a particular patch.
+- **Bounded final cleanup:** one additional normal UI Reset was performed. [Cleanup evidence and exact inline Node command](evidence/final-cleanup-recheck.json) records all four memories empty and no paused/killed agents both immediately (**00:20:14+06:00**) and 15 seconds later (**00:20:31+06:00**). Alpha/delta were healthy; beta/gamma were probation, not claimed healthy. [Reset screenshot](evidence/final-cleanup-reset.png). Browser contexts were closed. The earlier dirty snapshot is preserved, and these two clean observations are not a promise of sustained exclusive control. Reset does not purge pending approvals, incident history or lifetime ROI.
+
+#### GO/NO-GO and next required work
+
+| Scope | Verdict | Basis / remaining work |
+|---|---|---|
+| DQA-06 and DQA-10–13 local regression paths | GO for the tested configurations | Requested cases and setup/Replay dependencies pass, with unchanged original fixtures and exact source/settings recorded |
+| Hosted 3 AM demo and positive Seen before | GO for the four observed viewport/theme variants | 28/28 corrected checks; actual state checks beyond the banner; captured evidence and hashes below |
+| 375 px responsive controls | GO for the observed emulated flow | 8/8 final independent checks; both themes, loaded page, expanded/closed navigation, Review and Reset |
+| AL-F4 deployment and post-deployment Cost & ROI page | **PENDING** | Explicitly deferred by user; no AL-F4/deployment success or Cost & ROI verification is invented. Alif/Taseen supply/deploy the change under separate authorization, then Orin retests it |
+| Complete final release/sign-off | **NO-GO** | Pending AL-F4/Cost & ROI, unverified deployed Git revision, and unattributed later shared-state changes prevent an unqualified final sign-off. Reserve a controlled test window if sustained cleanup must be certified |
+
+These verdicts describe evidence, not permission to merge or release. This task performs **no merge, direct main push, official sync, deploy, model/settings change or product-source fix**.
+
+#### Exact executed commands and reproduction
+
+From the `orin/final-retest` worktree (existing Python and dashboard dependencies reused via an ignored local junction):
+
+```powershell
+# Local targeted regression suite at 8cf63f7:
+D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B eval/final_retest_session.py --run-local-retest --output eval/evidence/final-local
+# Initial hosted probe at 8cf63f7 (exit 1 from retired completion copy; retained):
+node eval/final_retest_live.cjs --run-live-demo --playwright-root dashboard/web --output eval/evidence/final-live
+# Corrected hosted matrix at 683235c (exit 0):
+node eval/final_retest_live.cjs --run-live-demo --playwright-root dashboard/web --output eval/evidence/final-live-recheck
+# First independent phone run at 683235c (exit 0):
+node eval/final_retest_responsive.cjs --run-live-demo --playwright-root dashboard/web --output eval/evidence/final-phone
+# Final phone capture at 43b51d4 (exit 0):
+node eval/final_retest_responsive.cjs --run-live-demo --playwright-root dashboard/web --output eval/evidence/final-phone-recheck
+# Required repository checks:
+D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B -m pytest -q
+D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B .github/folder_guard.py --branch orin/final-retest --base origin/main
+node --check eval/final_retest_live.cjs
+node --check eval/final_retest_responsive.cjs
+node --check eval/final_retest_local.cjs
+git diff --check
+```
+
+Use the pinned helper version for historical probes, and an unused `--output` directory when reproducing; do not overwrite published evidence or call a corrected rerun the original probe. The local session JSON records assigned loopback ports, exact child commands, public settings, source SHA, runner hashes and teardown. Its C3 fixture key is ephemeral and never published. Only the authorized hosted commands/Reset touch the shared synthetic demo; local backend-refusal steps affect no hosted service. The later cleanup's exact `node -e` code/argv is embedded in its JSON.
+
+Read-only provenance queries were scoped to Taseen's fork: `/branches/main`, latest 20 PRs, first 100 branch entries, `/pulls/81`, `/pulls/82`, `/pulls/83`, `/pulls/84`, `/pulls/85`, `/pulls/89`, and deployment queries (Production and latest entries). No AL-F4 match/authoritative deployment record was located in those bounded preflight queries; the explicit user clarification, not an inference of permanent absence, sets it to PENDING. Frontend HTML/asset fingerprints and health were read without opening the Cost & ROI page.
+
+#### Repository validation and handoff
+
+Full suite on source/helper snapshot `43b51d4efc9380ee6a396f73318209ecdf497ea7`: **1788 passed, 11 skipped, 35 deselected**, exit 0, **146.89 s**. Final subsequent changes publish only report/evidence; no product or helper code changes follow this suite. Node syntax checks passed for the three browser helpers; the Python launcher parsed and executed successfully. Folder guard is run against the final committed eval-only diff before the branch push, and the publication result is reported in the PR. The generated tuning timestamp is restored before commit. No fresh narrated-pitch timing, cloud evaluation, real Docker/K8s control, staging Supabase or AL-F4 Cost & ROI claim is added.
+
+**Handoff:** preserve all prior report sections and raw failed/earlier probes. Publish only `orin/final-retest` as a draft PR to fork main. AL-F4/Cost & ROI remains pending; investigate/reserve shared-live-state control before calling the cleanup durable. Do not merge or deploy. All screenshots/JSON and their SHA-256 hashes, plus the complete changed-file inventory, are in [FINAL-RETEST.md](evidence/FINAL-RETEST.md).
