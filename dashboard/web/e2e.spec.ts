@@ -264,7 +264,9 @@ test('Cost & ROI scales token usage and reconciles agent spend with the fleet to
   await page.routeWebSocket('**/v1/stream', (socket) => socket.close());
   const roi = await page.request.get('/v1/roi').then((response) => response.json());
   await page.route('**/v1/roi', (route) => route.fulfill({ json: {
-    ...roi, total_spend_usd: 0.88, spend_by_agent: { alpha: 0.32, beta: 0.56 }, tasks_by_agent: {},
+    ...roi, total_spend_usd: 0.88, spend_by_agent: { alpha: 0.32, beta: 0.56 },
+    cost_per_successful_task_usd: 0.0021,
+    tasks_by_agent: { alpha: { ...roi.tasks_by_agent.alpha, succeeded: 160, cost_per_success_usd: 0.002 } },
   } }));
   await page.route('**/v1/fleet', (route) => route.fulfill({ json: { agents: [
     { agent_id: 'alpha', budget_usd: 1, spend_usd: 0 },
@@ -295,8 +297,15 @@ test('Cost & ROI scales token usage and reconciles agent spend with the fleet to
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 
   await expect(page.getByRole('region', { name: 'Total fleet spend' })).toContainText('$0.88');
+  await expect(page.getByRole('region', { name: 'Cost per success' })).toContainText('$0.0021');
   const table = page.getByRole('table', { name: 'Agent spend and savings' });
-  await expect(table.getByRole('row', { name: /^alpha/ }).getByRole('cell', { name: '$0.32' })).toBeVisible();
+  const alpha = table.getByRole('row', { name: /^alpha/ });
+  await expect(alpha.getByRole('cell', { name: '$0.32', exact: true })).toBeVisible();
+  await expect(alpha.getByRole('cell', { name: '$0.0020', exact: true })).toBeVisible();
   await expect(table.getByRole('row', { name: /^beta/ }).getByRole('cell', { name: '$0.56' })).toBeVisible();
   await expect(page.getByText('Without CloudSentinel', { exact: true })).toBeVisible();
+
+  await page.getByRole('tab', { name: 'By agent' }).click();
+  const economics = page.getByRole('table', { name: 'Task economics', exact: true });
+  await expect(economics.getByRole('row', { name: /^alpha/ }).getByRole('cell', { name: '$0.0020', exact: true })).toBeVisible();
 });

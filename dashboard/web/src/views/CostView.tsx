@@ -234,7 +234,7 @@ export const CostView: React.FC = () => {
                 foot={`${fmtRoi(roiX)} ROI · ${data.interventions} ${data.interventions === 1 ? 'intervention' : 'interventions'}`}
               />
               <KpiCard label="Total fleet spend" value={fmtUsd(totalSpend)} foot={<span className="muted" style={{ fontSize: 'var(--type-micro-size)' }}>{agentRows.length} agents billed</span>} />
-              {fmtUsd(data.cost_per_successful_task_usd) !== '$0.00' && <KpiCard label="Cost per success" detail={metric.costPerSuccess} value={fmtUsd(data.cost_per_successful_task_usd)} foot={<span className="muted" style={{ fontSize: 12 }}>{tasksSucceeded} / {tasksTotal} tasks resolved</span>} />}
+              {data.cost_per_successful_task_usd > 0 && <KpiCard label="Cost per success" detail={metric.costPerSuccess} value={fmtUsd(data.cost_per_successful_task_usd, 'rate')} foot={<span className="muted" style={{ fontSize: 12 }}>{tasksSucceeded} / {tasksTotal} tasks resolved</span>} />}
               <KpiCard label="Wasted spend" value={fmtUsd(data.wasted_usd)} foot={<span className="muted" style={{ fontSize: 12 }}>burned in loops</span>} />
             </div>
           </section>
@@ -278,7 +278,7 @@ export const CostView: React.FC = () => {
                           <td>{r.id}</td>
                           <td className="num">{r.ok}/{r.tasks}</td>
                           <td className="num">{fmtUsd(r.spend)}</td>
-                          <td className="num muted">{fmtUsd(r.ok > 0 ? r.spend / r.ok : null)}</td>
+                          <td className="num muted">{fmtUsd(r.ok > 0 ? r.spend / r.ok : null, 'rate')}</td>
                           <td style={{ minWidth: 170 }}>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <span style={{ flex: 1, height: 5, borderRadius: 'var(--radius-indicator)', background: 'var(--color-fill)' }}>
@@ -333,7 +333,7 @@ export const CostView: React.FC = () => {
                       <td className="num" style={{ color: r.failed > 0 ? 'var(--color-state-killed)' : undefined }}>{r.failed}</td>
                       <td className="num">{(r.success_rate * 100).toFixed(1)}%</td>
                       <td className="num">{fmtUsd(r.spend_usd)}</td>
-                      <td className="num">{fmtUsd(r.cost_per_success_usd)}</td>
+                      <td className="num">{fmtUsd(r.cost_per_success_usd, 'rate')}</td>
                       <td className="num" style={{ color: r.wasted_usd > 0 ? 'var(--color-state-suspicious)' : 'var(--color-text-muted)' }}>{fmtUsd(r.wasted_usd)}</td>
                     </tr>
                   ))}
