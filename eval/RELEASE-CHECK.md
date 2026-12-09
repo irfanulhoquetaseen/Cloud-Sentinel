@@ -565,3 +565,34 @@ git diff --check
 ```
 
 **Full pytest: 1788 passed, 11 skipped, 35 deselected, exit 0, 146.74 s.** `git diff --check` passed. Pytest regenerated only the `brain/tuning.json` timestamp; the previously clean file was restored, leaving no product-source changes. Folder guard is checked on the committed final diff before push; its result and all five current-head CI statuses are reported in #91. Only eval/ evidence and report updates are authorized; push `orin/final-retest` to update #91 and verify all five checks on the new head. Do not merge, push main, sync the official repository, or deploy. Next: obtain production frontend provenance, await separately authorized #90 merge/deployment, then run Cost & ROI regression checks against that confirmed production revision.
+
+
+### Resumed deployment gate recheck — 9 December 2026 (Asia/Dhaka)
+
+Checked **2026-12-09T18:24:33.039013+06:00**, resuming exactly `e6e2f63e568d7a657bc43aa14b31532cea17d9c2` on `orin/final-retest`. [Fresh public GitHub/frontend evidence](evidence/AL-F4-RESUME-DEC09.json). All completed tests, original failed probes, screenshots and earlier attestations remain unchanged. This section is the current handoff; the dated observations above remain historical.
+
+#### PR #90 merge and deployment
+
+**PENDING:** [#90](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/pull/90) remains **open/unmerged**, head `fde8161273d6166a85dae7768f103ec9a8ee4ef4`, target fork main (`merged=false`, `merged_at=null`). Fork main remains `e56c9bab8a096cf02061bb13ddefe5a503ee6743`. Its successful Vercel status links to the deployment that the bot explicitly labels **Preview**. The bounded GitHub deployments query returned no entries; this is an observation of that API, not proof that no deployment exists. No authenticated production deployment metadata was available in this check.
+
+#### Production frontend SHA
+
+**UNVERIFIED:** production `https://cloudsentinel-sigma.vercel.app` returned HTTP 200 with `/assets/index-m0XEMBK-.js` and `/assets/index-Bpu8OsmK.css`, matching the earlier observed asset paths. HTML exposes no Git SHA metadata. ETag and Vercel response metadata are captured in the JSON; neither they nor matching asset paths identify a Git revision. The preview and local/fork commits cannot establish the production frontend SHA. Earlier user-relayed Taseen backend/memory-setting confirmations remain preserved; this recheck does not independently inspect Render.
+
+#### Cost & ROI and current verdict
+
+**PENDING / NOT RUN.** The prerequisite for the user's conditional retest is unmet: #90 is unmerged and its production deployment is unverified. No browser journey, hosted-demo mutation or Cost & ROI pass is added. **NO-GO for complete final sign-off; preserve all previous scoped GO results.** Remaining gates are authoritative production frontend provenance and the post-merge/deploy AL-F4 Cost & ROI retest. No merge or deployment was performed.
+
+#### Pytest
+
+`D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B -m pytest -q`: **1788 passed, 11 skipped, 35 deselected**, exit **0**, pytest-reported **149.70 s** (wrapper wall time 155.97 s), with dotenv and bytecode disabled. Only the generated tuning timestamp changed; all other tuning JSON fields were compared with HEAD, and original bytes restored. No product code or helper changed. No new benchmark or cloud-model measurement is claimed.
+
+#### Folder guard and evidence integrity
+
+Native command: `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B .github/folder_guard.py --branch orin/final-retest --base origin/main`. The resumed 99-file committed diff passed; the final committed diff is checked again before branch push, with publication results recorded in #91. All **92 historical artifact hashes** and the prior AL-F4 follow-up hash verify unchanged. Fresh evidence hash and changed-file inventory are appended to [FINAL-RETEST.md](evidence/FINAL-RETEST.md). `git diff --check` is required before publication.
+
+#### CI and next steps
+
+At the resumed head `e6e2f63e568d7a657bc43aa14b31532cea17d9c2`, GitHub independently reports **test, adapters, compose, secrets and folder-guard all completed/success** ([run 48298638666](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/actions/runs/48298638666)). This is historical-head validation, not CI certification for a later commit. Inspect all five jobs on the published follow-up head and record their exact SHA/results in #91.
+
+**Next:** await the separately authorized #90 merge and production deployment; obtain production frontend SHA from authoritative deployment metadata or Taseen's explicit attestation. Then retest shared UTC heatmap alignment/unique labels, common min/max blue scale, hover/keyboard values and missing-versus-zero cells; reconcile overview/per-agent spend and budget ratio to the same ROI scope, keep spend distinct from cost per successful task, and check “Without CloudSentinel” copy. Use actual synthetic samples; do not manufacture shared-live fixtures or count cumulative savings as per-run savings. Only update the verdict for observed evidence. Preserve completed work and publish only this eval-only follow-up to #91. **No merge, deploy, direct main push or official repository write.**

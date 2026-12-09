@@ -208,3 +208,10 @@ PNG hashes use exact bytes. JSON SHA-256 normalizes physical CRLF to LF so a Git
 [Follow-up confirmation and API evidence](AL-F4-FOLLOWUP.json), SHA-256 (JSON LF normalized): `78c50a38ef38986db032d31c62c6c43b137dcd4fce29d79f7559d5c9a25c3ca2`. This evidence records the user-relayed Taseen confirmation and independently resolved fork commit, keeping runtime attestation distinct from Git commit existence. Earlier raw files, failed probes and their hashes are unchanged.
 
 Follow-up changed files: `eval/RELEASE-CHECK.md`, `eval/evidence/AL-F4-FOLLOWUP.json`, and `eval/evidence/FINAL-RETEST.md`. The original 98-file inventory above remains historical; the new evidence adds one file to the branch diff. No new browser run or Cost & ROI result is claimed. See the appended release report for the current NO-GO gates, checks and handoff.
+
+
+## Resumed deployment gate recheck — 9 December 2026
+
+[Fresh public GitHub/frontend evidence](AL-F4-RESUME-DEC09.json), SHA-256 (JSON LF normalized): `42b431e9e42ea5b0aed1154b89481addc8d813ebade2e7c399a7afb00fa46528`. Read-only check at 2026-12-09T18:24:33.039013+06:00; #90 remains open/unmerged, successful Vercel record is Preview, production frontend SHA unverified. Cost & ROI stays PENDING / NOT RUN; complete sign-off remains NO-GO. Previous scoped GO and all 92 original artifact hashes plus prior follow-up hash are preserved.
+
+Files changed in this resumed follow-up: `eval/RELEASE-CHECK.md`, `eval/evidence/AL-F4-RESUME-DEC09.json` (new), `eval/evidence/FINAL-RETEST.md`. Earlier 98/99-file inventories remain historical; the new JSON brings the branch diff to 100 files, all eval/. Pytest: 1788 passed, 11 skipped, 35 deselected in 149.70 s. Final guard and exact published-head CI are recorded in #91. No screenshots/helpers/product code or hosted demo state changed.
