@@ -525,3 +525,43 @@ Read-only provenance queries were scoped to Taseen's fork: `/branches/main`, lat
 Full suite on source/helper snapshot `43b51d4efc9380ee6a396f73318209ecdf497ea7`: **1788 passed, 11 skipped, 35 deselected**, exit 0, **146.89 s**. Final subsequent changes publish only report/evidence; no product or helper code changes follow this suite. Node syntax checks passed for the three browser helpers; the Python launcher parsed and executed successfully. Folder guard is run against the final committed eval-only diff before the branch push, and the publication result is reported in the PR. The generated tuning timestamp is restored before commit. No fresh narrated-pitch timing, cloud evaluation, real Docker/K8s control, staging Supabase or AL-F4 Cost & ROI claim is added.
 
 **Handoff:** preserve all prior report sections and raw failed/earlier probes. Publish only `orin/final-retest` as a draft PR to fork main. AL-F4/Cost & ROI remains pending; investigate/reserve shared-live-state control before calling the cleanup durable. Do not merge or deploy. All screenshots/JSON and their SHA-256 hashes, plus the complete changed-file inventory, are in [FINAL-RETEST.md](evidence/FINAL-RETEST.md).
+
+
+### AL-F4 follow-up — 9 December 2026 (Asia/Dhaka)
+
+Checked `2026-12-09T18:05:30.880134+06:00` on `orin/final-retest`, prior report head `0ddd67dac102de9d0cfc579a69afe9ac8aaa4a80`; fork main remains `e56c9bab8a096cf02061bb13ddefe5a503ee6743`. [Read-only GitHub evidence and confirmation provenance](evidence/AL-F4-FOLLOWUP.json). All preceding report sections and raw probes remain historical evidence. This dated follow-up supersedes their open attribution/backend-provenance status only as specified below.
+
+#### Taseen confirmations, relayed privately through the user
+
+- Render runs **`17170ab`**, and **both memory settings are applied**. The fork resolves this abbreviation to `17170abc6232b196ceaca526b992017594f82ca5` ([commit](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/commit/17170abc6232b196ceaca526b992017594f82ca5)). This is owner-confirmed runtime provenance as relayed by the user, not an independently inspected Render deployment. Commit existence is independently checked; the live runtime SHA is not exposed by the public health response. Exact setting values were not restated in the user's confirmation and are not invented here.
+- The **00:16 shared-state change was teammate demo usage, not a bug**, per Taseen. Close the earlier unattributed-state-change blocker on this owner confirmation; retain the dirty/clean snapshots and observations. This does not claim an exclusive test window or new sustained-cleanup test.
+- **Frontend SHA remains unconfirmed.** Do not infer it from fork main, a preview deployment, an asset name, or the backend commit.
+
+Confirmation source: the user's reply in this chat on 9 December 2026, quoting Taseen's private confirmation. No public message/deployment record was supplied; this report identifies the confirmation as user-relayed rather than claiming direct access to the private conversation.
+
+#### AL-F4 gate and current verdict
+
+[AL-F4 PR #90](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/pull/90) is **open and unmerged** at `fde8161273d6166a85dae7768f103ec9a8ee4ef4` (`merged_at` is null), targeting main. Its existing Vercel bot record labels the deployment a **Preview**; that does not establish deployment on the live production frontend. No merge or deployment is performed in this task.
+
+| Scope | Current verdict | Evidence / remaining work |
+|---|---|---|
+| Earlier DQA, live 3 AM and phone retests | Preserve scoped GO | No rerun or additional coverage claimed in this follow-up |
+| Backend deployment and both memory settings | Owner-confirmed, user-relayed | Render `17170ab`; independently resolving the Git commit does not verify runtime |
+| 00:16 shared-state change | Explained by owner; blocker closed | Teammate demo usage per Taseen, not a product bug |
+| Live frontend Git SHA | **PENDING** | Taseen has not confirmed the production frontend SHA |
+| Post-AL-F4 Cost & ROI | **PENDING / NOT RUN** | Wait until #90 is merged and production deployment is confirmed; then retest |
+| Complete final release/sign-off | **NO-GO** | Two remaining gates: production frontend SHA and post-merge/deploy AL-F4 Cost & ROI verification |
+
+The user explicitly instructed: keep Cost & ROI pending until #90 merges and deploys. No Cost & ROI success, production rollout, or unqualified GO is claimed. No hosted synthetic demo state was changed by this follow-up.
+
+#### Follow-up validation and handoff
+
+Validation commands are run from this worktree with the existing virtual environment:
+
+```powershell
+D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B -m pytest -q
+D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B .github/folder_guard.py --branch orin/final-retest --base origin/main
+git diff --check
+```
+
+**Full pytest: 1788 passed, 11 skipped, 35 deselected, exit 0, 146.74 s.** `git diff --check` passed. Pytest regenerated only the `brain/tuning.json` timestamp; the previously clean file was restored, leaving no product-source changes. Folder guard is checked on the committed final diff before push; its result and all five current-head CI statuses are reported in #91. Only eval/ evidence and report updates are authorized; push `orin/final-retest` to update #91 and verify all five checks on the new head. Do not merge, push main, sync the official repository, or deploy. Next: obtain production frontend provenance, await separately authorized #90 merge/deployment, then run Cost & ROI regression checks against that confirmed production revision.
