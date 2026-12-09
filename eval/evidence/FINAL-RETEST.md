@@ -215,3 +215,35 @@ Follow-up changed files: `eval/RELEASE-CHECK.md`, `eval/evidence/AL-F4-FOLLOWUP.
 [Fresh public GitHub/frontend evidence](AL-F4-RESUME-DEC09.json), SHA-256 (JSON LF normalized): `42b431e9e42ea5b0aed1154b89481addc8d813ebade2e7c399a7afb00fa46528`. Read-only check at 2026-12-09T18:24:33.039013+06:00; #90 remains open/unmerged, successful Vercel record is Preview, production frontend SHA unverified. Cost & ROI stays PENDING / NOT RUN; complete sign-off remains NO-GO. Previous scoped GO and all 92 original artifact hashes plus prior follow-up hash are preserved.
 
 Files changed in this resumed follow-up: `eval/RELEASE-CHECK.md`, `eval/evidence/AL-F4-RESUME-DEC09.json` (new), `eval/evidence/FINAL-RETEST.md`. Earlier 98/99-file inventories remain historical; the new JSON brings the branch diff to 100 files, all eval/. Pytest: 1788 passed, 11 skipped, 35 deselected in 149.70 s. Final guard and exact published-head CI are recorded in #91. No screenshots/helpers/product code or hosted demo state changed.
+
+
+## Post-#90 Cost & ROI retest — 9 December 2026
+
+24/24 hosted grouped checks PASS; isolated local edge browser test 1/1 PASS; heatmap unit tests 6/6 PASS. **Scoped GO for observed Cost & ROI behavior; complete sign-off NO-GO for unverified production frontend SHA.** #90 merge `119772a` and its Vercel success are independently recorded, while production revision remains unverified. Latest user instruction: report before merge; no merge in this pass. Original evidence is unchanged.
+
+PNG hashes below use exact bytes; JSON/CJS hashes normalize CRLF to LF. The runner also records its exact capture-byte hash in results JSON.
+
+| New artifact | SHA-256 |
+|---|---|
+| [cost_roi_retest.cjs](../cost_roi_retest.cjs) | `85bb0be006cae507b171ba4a47af353485633689fc5a8e73d79b1e929995ce05` |
+| [evidence\AL-F4-PRODUCTION.json](AL-F4-PRODUCTION.json) | `c8cb53e6620cbd55eb3213dff7e4d0360bef9875a1edd9c8e701413a52898b79` |
+| [evidence\al-f4-local-edge.json](al-f4-local-edge.json) | `48efdc6714440545b1f4c5551a5b701138a1f56d13ded119871844a6b99e09da` |
+| [evidence\al-f4-live\1280-dark-by-agent.png](al-f4-live/1280-dark-by-agent.png) | `78ca9f52220faed9e8c9beec13f9d5f87b9b0f774b680ae6029cabe8b063a091` |
+| [evidence\al-f4-live\1280-dark-heatmap.png](al-f4-live/1280-dark-heatmap.png) | `5851286d15258c257eeedb7850a3af1a8d6887e247c4065266a134a1fc288e04` |
+| [evidence\al-f4-live\1280-dark-keyboard-value.png](al-f4-live/1280-dark-keyboard-value.png) | `9fa6398170b42aadb90198ffbf6eac84c7f6eb0b261609fc88e1e3c4f6d7be73` |
+| [evidence\al-f4-live\1280-dark-overview.png](al-f4-live/1280-dark-overview.png) | `852165c041f676480858b6839fa51abca999d1c23504fdc01fa6643af451bc78` |
+| [evidence\al-f4-live\1280-light-by-agent.png](al-f4-live/1280-light-by-agent.png) | `b6e3e76c2208b90dda9a02061b06d388200c1fb2c6233ab4a11cf56cb6bb1028` |
+| [evidence\al-f4-live\1280-light-heatmap.png](al-f4-live/1280-light-heatmap.png) | `b82628339575cccc57ba7cfa22eff981ffe5fde5286f178dd3eae6ce6b70eebe` |
+| [evidence\al-f4-live\1280-light-keyboard-value.png](al-f4-live/1280-light-keyboard-value.png) | `067c308f95c7271569968243c903c7778a51e790163e9e83a532c4ba4985ad10` |
+| [evidence\al-f4-live\1280-light-overview.png](al-f4-live/1280-light-overview.png) | `4a5a6804e4da3f0fb1df1962049a1483a7d0faab04c5cf5bae7457809df87a60` |
+| [evidence\al-f4-live\375-dark-by-agent.png](al-f4-live/375-dark-by-agent.png) | `62a5b9270793b8c5711509d44716798dea02592894289cea4e3358da5cfa6527` |
+| [evidence\al-f4-live\375-dark-heatmap.png](al-f4-live/375-dark-heatmap.png) | `a936c7f778ce531a2b54df8902ceb23eb5baa1b601938f4b1a20fed3470cbd33` |
+| [evidence\al-f4-live\375-dark-keyboard-value.png](al-f4-live/375-dark-keyboard-value.png) | `d1249b4a470fdcd3d375290d1e37b21df43b92daf4feed524a456733256bb09f` |
+| [evidence\al-f4-live\375-dark-overview.png](al-f4-live/375-dark-overview.png) | `9d175069155f7cfc6a1551567f781d09c0d749fd4d36f78fd54d05eabf3c4d2e` |
+| [evidence\al-f4-live\375-light-by-agent.png](al-f4-live/375-light-by-agent.png) | `17c72eb47939943c2cffcc7916d4b2837601a659dabb68ed6eefe948fe36b77b` |
+| [evidence\al-f4-live\375-light-heatmap.png](al-f4-live/375-light-heatmap.png) | `3e5991015db82773330f29470be5ca3a3f6971c04e481a571d4629d9c5740327` |
+| [evidence\al-f4-live\375-light-keyboard-value.png](al-f4-live/375-light-keyboard-value.png) | `5bf91c3c586567fccd4fa90f09a28bbef2bd86c05f4f5276c6720e84a4591b2f` |
+| [evidence\al-f4-live\375-light-overview.png](al-f4-live/375-light-overview.png) | `2001df528bcbfbf417fdadad06a1b8b81dfb34ce07007aeeef160498b01caf87` |
+| [evidence\al-f4-live\results.json](al-f4-live/results.json) | `faa16299c2ec97dcf28cb22c9a3ca082d1cb768d9ce54faf10b85f16251c3fb4` |
+
+Changed in this pass: `eval/RELEASE-CHECK.md`, `eval/evidence/FINAL-RETEST.md`, and all 20 new artifacts listed above (one helper, two standalone JSON records, hosted results JSON and 16 PNGs). The PR diff against merged fork main contains 120 files, all eval/. Earlier 98/99/100-file inventories remain historical. Exact final-head folder guard and CI results are recorded in #91.

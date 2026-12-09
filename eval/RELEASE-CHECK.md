@@ -596,3 +596,66 @@ Native command: `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B .gi
 At the resumed head `e6e2f63e568d7a657bc43aa14b31532cea17d9c2`, GitHub independently reports **test, adapters, compose, secrets and folder-guard all completed/success** ([run 48298638666](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/actions/runs/48298638666)). This is historical-head validation, not CI certification for a later commit. Inspect all five jobs on the published follow-up head and record their exact SHA/results in #91.
 
 **Next:** await the separately authorized #90 merge and production deployment; obtain production frontend SHA from authoritative deployment metadata or Taseen's explicit attestation. Then retest shared UTC heatmap alignment/unique labels, common min/max blue scale, hover/keyboard values and missing-versus-zero cells; reconcile overview/per-agent spend and budget ratio to the same ROI scope, keep spend distinct from cost per successful task, and check “Without CloudSentinel” copy. Use actual synthetic samples; do not manufacture shared-live fixtures or count cumulative savings as per-run savings. Only update the verdict for observed evidence. Preserve completed work and publish only this eval-only follow-up to #91. **No merge, deploy, direct main push or official repository write.**
+
+
+### Post-#90 Cost & ROI retest — 9 December 2026 (Asia/Dhaka)
+
+**Current verdict: GO for the observed hosted Cost & ROI behavior; NO-GO for complete final sign-off.** The remaining provenance gate is the **unverified production frontend Git SHA**. The user's latest instruction is: “Retest Cost & ROI. Note SHA unverified. Report before merge.” Accordingly **do not merge in this pass**, even after green checks. Earlier completed retests, failed probes, owner attestations and all prior evidence remain preserved. [Production/GitHub provenance](evidence/AL-F4-PRODUCTION.json), [hosted results and relevant API snapshots](evidence/al-f4-live/results.json), [local edge regression](evidence/al-f4-local-edge.json).
+
+#### #90 merge, deployment status and frontend SHA
+
+[#90](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/pull/90) is **merged**, at `2026-12-09T22:07:47+06:00`, merge commit **`119772ade8dd8b385febdd092dfe0c75163780d6`**. GitHub's Vercel status on that exact commit is success, “Deployment has completed”, linking to [deployment 9mfut82yrCb3Dd4X4a5QVvh1GdRV](https://vercel.com/neo-5bda/cloudsentinel/9mfut82yrCb3Dd4X4a5QVvh1GdRV), updated `2026-12-09T22:08:18+06:00`. The production domain responds HTTP 200 and now serves `/assets/index-V6M7tB-w.js` and `/assets/index-95K1-Pfs.css`, replacing the earlier observed asset paths.
+
+**This does not verify which Git SHA the production domain serves.** The deployment inspector redirected to Vercel sign-in, the unauthenticated deployment API returned HTTP 403, and production HTML has no Git SHA metadata. No authenticated deployment target/domain/source record or owner attestation of the frontend SHA was supplied. Thus #90 merge and its successful Vercel status are verified; a production frontend SHA of `119772a` is **not claimed**. The user explicitly requested the behavioral retest with that limitation recorded. No settings or deployment actions were performed.
+
+#### Source, runner and observed environment
+
+Local source under full pytest and the edge test: **`a062f5a20b98bf2514df8b63896c3c19e4d9dac1`**, the local merge of fork main `119772a` into `orin/final-retest`. The integration brings #90's existing changes into this branch without editing product files; the final PR diff against fork main remains eval-only. The new read-only [browser helper](cost_roi_retest.cjs) was uncommitted during capture; its exact capture-byte SHA-256 is `7714c928b869a8dfce9fc61029ffe7d62608a233d016e71b43d81b2ad241ab13`, independently recorded in results JSON. Git line-ending conversion can change the byte hash on another checkout; the inventory gives LF-normalized source integrity separately.
+
+Hosted capture: **2026-12-09T22:22:56.843000+06:00–2026-12-09T22:23:10.477000+06:00**, Chrome **158.0.8127.108**, desktop 1280×800 and Chromium phone/touch emulation 375×812, light/dark. The production health read reported `mode=fake`, `judge=fallback`; data is synthetic. No real model quality, price, latency, customer savings or physical-device claim is made. Shared counters and samples continue updating, so values are timestamped observations; slight snapshot-to-snapshot display changes are not counted as new interventions.
+
+#### Cost & ROI live checks
+
+| Variant | Result | Observed scope | Evidence |
+|---|---|---|---|
+| 1280-light | **6/6 PASS** | 32 cells in 8 shared UTC buckets; unique labels; common range 6724.91–8059.49 tokens/min | [Overview](evidence/al-f4-live/1280-light-overview.png), [heatmap](evidence/al-f4-live/1280-light-heatmap.png), [keyboard value](evidence/al-f4-live/1280-light-keyboard-value.png), [By agent](evidence/al-f4-live/1280-light-by-agent.png) |
+| 1280-dark | **6/6 PASS** | 32 cells in 8 shared UTC buckets; unique labels; common range 6724.91–8059.49 tokens/min | [Overview](evidence/al-f4-live/1280-dark-overview.png), [heatmap](evidence/al-f4-live/1280-dark-heatmap.png), [keyboard value](evidence/al-f4-live/1280-dark-keyboard-value.png), [By agent](evidence/al-f4-live/1280-dark-by-agent.png) |
+| 375-light | **6/6 PASS** | 32 cells in 8 shared UTC buckets; unique labels; common range 6724.91–8059.49 tokens/min | [Overview](evidence/al-f4-live/375-light-overview.png), [heatmap](evidence/al-f4-live/375-light-heatmap.png), [keyboard value](evidence/al-f4-live/375-light-keyboard-value.png), [By agent](evidence/al-f4-live/375-light-by-agent.png) |
+| 375-dark | **6/6 PASS** | 32 cells in 8 shared UTC buckets; unique labels; common range 6760.31–8026.68 tokens/min | [Overview](evidence/al-f4-live/375-dark-overview.png), [heatmap](evidence/al-f4-live/375-dark-heatmap.png), [keyboard value](evidence/al-f4-live/375-dark-keyboard-value.png), [By agent](evidence/al-f4-live/375-dark-by-agent.png) |
+
+**24/24 grouped assertions PASS**, runner exit 0. These are four variants of the same page audit, not 24 independent incidents. In each variant:
+
+- Overview fleet spend matches the received `/v1/roi.total_spend_usd`; every overview agent spend matches that response's `spend_by_agent`, and its budget percentage uses the same spend divided by the received fleet budget. Per-success cost is displayed separately and checked against its appropriate ROI value/denominator. At the first capture total spend was `$2.65` and cost/success `$0.0021`; no savings/interventions were present. Displayed rounded agent amounts need not sum exactly to the rounded report total.
+- All 32 heatmap accessible values are compared to averages computed from the **actual received metric fields** over common UTC buckets. Every `data-level` matches `(value - visible_min) / (visible_max - visible_min)`; the legend matches the extrema, and both themes use blue endpoints `#e0efff` and `#255ba8`. The visible minimum is nonzero, so the deployed nonzero-minimum scale is positively exercised.
+- An actual cell exposes its complete agent/UTC/value string on hover and keyboard focus; Escape dismisses the tooltip. The full accessible value remains available on the phone, where time labels can wrap at narrow width.
+- “Without CloudSentinel” is visible. The document fits 1280/375 px without page-wide horizontal overflow; the wide agent table scrolls within its own container. By agent opens with task economics and budget cards rendered; **that navigation row checks rendering and captures content, not a second numeric audit of fleet-based budget cards**.
+
+No response routes/WebSockets were mocked or intercepted; no app state was injected, forced clicks used, demo run/reset performed, or non-read API requests recorded. Scoped listeners recorded **zero uncaught page errors and zero same-origin HTTP ≥400 responses** during the hosted run. This does not certify unvisited endpoints or universal accessibility.
+
+**Live edge coverage limits:** the observed 32 cells per variant contained **no missing cells and no zero cells**, and time labels were in distinct minutes. Do not label missing-versus-zero or repeated-minute production cases passed from this run. No synthetic gaps were manufactured in the shared live fleet.
+
+#### Local edge coverage, distinct from production
+
+The **existing** `dashboard/web/e2e.spec.ts` test “Cost & ROI scales token usage and reconciles agent spend with the fleet total” passed **1/1**, no retries/flakes/unexpected/skipped tests, Playwright reporter duration **7.398 s**. It ran on fresh isolated local real fake-brain/Vite processes with a temporary SQLite database; the test deliberately mocks ROI, fleet, metrics and the WebSocket. It checks repeated-minute labels, shared alignment, nonzero min/max levels, missing-sample semantics, hover/focus, ROI `$0.88` despite independently zero-spend fleet telemetry, separate `$0.0021` fleet rate / `$0.0020` alpha rate, and comparison copy. This is fixture-based regression evidence only. Both local services were stopped; no hosted writes occurred.
+
+Existing `src/utils/__tests__/burn.test.ts`: **6/6 PASS**, exit 0, **3.48 s**. This locally verifies a numeric zero stays `0` while missing samples stay `null`, common UTC columns, same-second aggregation and empty data. No new product tests/source were added outside eval/.
+
+#### Pytest
+
+On integrated source `a062f5a`: `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B -m pytest -q` → **1788 passed, 11 skipped, 35 deselected**, exit **0**, **145.60 s**. Dotenv/bytecode disabled. Only `brain/tuning.json.generated_at` changed; all other fields were compared to HEAD and the original file restored. Subsequent changes add only the executed eval helper and report/evidence.
+
+#### Folder guard and CI
+
+Run `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B .github/folder_guard.py --branch orin/final-retest --base origin/main` on the final committed head; run `git diff --check`, verify inventory hashes and local report links, then push only `orin/final-retest`. All five required CI jobs must be inspected on that exact published head; the publication results are recorded in #91 rather than attributing old CI to new commits. The prior teammate approval was on `890ecd8`; do not describe it as a review of this newly added evidence.
+
+#### Reproduce and current handoff
+
+Hosted read-only reproduction from the retest checkout (existing dependencies and Chrome; choose a fresh directory):
+
+```powershell
+node eval/cost_roi_retest.cjs --read-only-live --playwright-root D:/cloudcamp/cloudsentinel-orin/dashboard/web --output eval/evidence/al-f4-live-manual
+```
+
+Manual check: open `https://cloudsentinel-sigma.vercel.app/cost`; in both themes at 1280 and 375 px compare overview total and agent amounts with the page's `/v1/roi` response, compare overview budget percentages with that ROI spend / fleet budget, and keep cost/success separate. Inspect UTC labels/blue legend, hover and Tab-focus a cell, press Escape, verify comparison copy, then open By agent. Use the captured metric response for time-aligned comparisons; live polling continues. The local mocked regression's exact child commands/ports and outcome are in `al-f4-local-edge.json`; run it only against isolated local services, never production.
+
+**State / next:** publish the eval-only update and final validation to #91, then **report before merge**. Preserve all earlier evidence. The observed Cost & ROI behavior passes; complete final sign-off remains **NO-GO solely for unverified production frontend provenance**, with the local/live edge-coverage limits stated above. Obtain authoritative deployed frontend SHA before closing that gate. Any later merge needs the user's post-report direction, green current-head CI and a valid teammate approval. **No merge, deploy, direct main push or official-repository change in this pass.**
