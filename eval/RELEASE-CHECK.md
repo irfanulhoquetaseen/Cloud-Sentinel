@@ -1,3 +1,11 @@
+# Current release verdict — 10 December 2026 (Asia/Dhaka)
+
+**Final verdict: GO for the evaluated CloudSentinel release/demo scope.** Taseen has confirmed production frontend SHA **`923929b6d99b16ba3c8102f12538db1b4bbb0ab9`** and deployments of **`119772ade8dd8b385febdd092dfe0c75163780d6`** / **`923929b6d99b16ba3c8102f12538db1b4bbb0ab9`**, as relayed by the user in this chat on 10 December 2026. This owner confirmation closes the last frontend-provenance gate from the 9 December retest. It is not a claim of independently inspected Vercel runtime metadata.
+
+The dated final-GO handoff at the end of this file records provenance, retained test evidence, validation and current authorization. All earlier reports below remain historical, including their then-correct NO-GO/unverified-SHA and no-merge statements. No new hosted behavior, model measurement or deployment is claimed. Current task: documentation-only `orin/final-go` PR to fork main; **no merge, direct main push or deployment**.
+
+---
+
 # OR-4 and OR-5 report integration
 
 Updated 2026-12-08T21:07:44+06:00 (Asia/Dhaka) on `orin/live-check` for PR #80. The user authorized ordered merge commits for #73, #76, #77 and #80 into Taseen's fork, with five green checks and teammate approval. #73, #76 and #77 are merged. This branch incorporates fork main `f3f86cc8fcaf526040e0347c829a8cb5dcc1ee2a` to resolve the add/add conflict in this report.
@@ -659,3 +667,43 @@ node eval/cost_roi_retest.cjs --read-only-live --playwright-root D:/cloudcamp/cl
 Manual check: open `https://cloudsentinel-sigma.vercel.app/cost`; in both themes at 1280 and 375 px compare overview total and agent amounts with the page's `/v1/roi` response, compare overview budget percentages with that ROI spend / fleet budget, and keep cost/success separate. Inspect UTC labels/blue legend, hover and Tab-focus a cell, press Escape, verify comparison copy, then open By agent. Use the captured metric response for time-aligned comparisons; live polling continues. The local mocked regression's exact child commands/ports and outcome are in `al-f4-local-edge.json`; run it only against isolated local services, never production.
 
 **State / next:** publish the eval-only update and final validation to #91, then **report before merge**. Preserve all earlier evidence. The observed Cost & ROI behavior passes; complete final sign-off remains **NO-GO solely for unverified production frontend provenance**, with the local/live edge-coverage limits stated above. Obtain authoritative deployed frontend SHA before closing that gate. Any later merge needs the user's post-report direction, green current-head CI and a valid teammate approval. **No merge, deploy, direct main push or official-repository change in this pass.**
+
+
+### Final GO — 10 December 2026 (Asia/Dhaka)
+
+**Final verdict: GO for the evaluated CloudSentinel release/demo scope.** This dated decision supersedes the previous complete-sign-off NO-GO solely by closing its remaining production frontend-provenance gate. Original observations, failures, evidence files and historical scope/coverage limits remain intact.
+
+#### Taseen confirmation and provenance
+
+The user instructed in this chat on **10 December 2026**: “Record Taseen’s confirmed frontend SHA 923929b and deploys 119772a/923929b in RELEASE-CHECK.md. Set final GO.” Record this as **Taseen's owner confirmation, relayed by the user**, not direct access to a private message or an independently inspected deployment dashboard. Taseen confirms that the production frontend serves **`923929b6d99b16ba3c8102f12538db1b4bbb0ab9`**, and confirms deployments of both revisions below. No exact deployment setting values or backend-to-commit mapping were supplied in this instruction; none is invented here.
+
+| Confirmed deployment commit | Independently resolved GitHub commit | Public Vercel status, separately observed |
+|---|---|---|
+| `119772a` | [`119772ade8dd8b385febdd092dfe0c75163780d6`](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/commit/119772ade8dd8b385febdd092dfe0c75163780d6), #90 merge | Success; [deployment 9mfut82yrCb3Dd4X4a5QVvh1GdRV](https://vercel.com/neo-5bda/cloudsentinel/9mfut82yrCb3Dd4X4a5QVvh1GdRV), updated 9 Dec 22:08:18 +06:00 |
+| `923929b` | [`923929b6d99b16ba3c8102f12538db1b4bbb0ab9`](https://github.com/irfanulhoquetaseen/Cloud-Sentinel/commit/923929b6d99b16ba3c8102f12538db1b4bbb0ab9), #91 merge; **confirmed production frontend SHA** | Success; [deployment 7D9Vm5EfN1pu2M5pjFSHhu8sDcLG](https://vercel.com/neo-5bda/cloudsentinel/7D9Vm5EfN1pu2M5pjFSHhu8sDcLG), updated 9 Dec 22:46:01 +06:00 |
+
+GitHub independently resolves both full SHAs and reports “Deployment has completed” for their Vercel statuses. Those public statuses support completed deployments; the **production-domain/source mapping is established by Taseen's confirmation**, not inferred from an asset name, local checkout, preview or successful status. The earlier inspector sign-in/API-403 observations remain true historical limits on independent runtime inspection. Frontend provenance is now **owner-confirmed**, rather than unverified.
+
+#### Why final GO is justified
+
+The retained post-#90 hosted Cost & ROI run passed **24/24 grouped checks** at 9 Dec 22:22:56–22:23:10 +06:00, across 1280×800 / 375×812 Chromium emulation and light/dark. It matched overview/report and agent spend, separate cost/success, budget ratios and actual shared UTC heatmap samples; checked common nonzero scale/legend, hover/focus/Escape, comparison copy and document viewport fit; and rendered By agent. Its scoped listeners recorded no API writes, uncaught page errors or same-origin HTTP ≥400 responses. [Actual results](evidence/al-f4-live/results.json), [local mocked edge regression, 1/1 PASS](evidence/al-f4-local-edge.json), [original provenance limits](evidence/AL-F4-PRODUCTION.json), [artifact inventory/hashes](evidence/FINAL-RETEST.md).
+
+The production frontend/product source at `923929b` is identical to `119772a`: independent Git comparison finds **120 changed paths, all eval/**. This supports retaining the measured behavioral results without claiming a new hosted run on `923929b`. The previously completed DQA, live 3 AM and phone retests remain as recorded. Taseen's earlier user-relayed Render/memory-setting confirmation and explanation of teammate shared-demo usage remain preserved in the dated sections above. With the final frontend-provenance gate closed by the new confirmation, no recorded final-sign-off blocker remains for this evaluated scope.
+
+**Limits remain:** synthetic fake/fallback application data, deterministic local C3 fixture, phone emulation rather than a physical handset, untouched original failed probes, and live edge cases not present in the sampled data. Missing/zero and repeated-minute edges were tested locally, not newly on production; touch panning and a second numeric audit of fleet-based By agent budget cards were not exercised. No real-model quality/latency/cost, customer savings, fresh narrated pitch timing, broad accessibility certification or universal deployment certification is added. Final GO does not erase these limits or authorize a deployment.
+
+#### Pytest
+
+`D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B -m pytest -q` on fork-main source `923929b`: **1787 passed, 12 skipped, 35 deselected**, exit **0**, **153.57 s** (wrapper wall time 159.30 s). Dotenv and bytecode were disabled. Only `brain/tuning.json.generated_at` changed; all other fields were verified identical and the original file restored. These counts describe this run; earlier test counts remain historical. The report-only verdict change adds no product code or new test behavior.
+
+#### Folder guard
+
+Before publication, run `D:/cloudcamp/cloudsentinel-orin/.venv/Scripts/python.exe -B .github/folder_guard.py --branch orin/final-go --base origin/main` on the final committed diff, plus `git diff --check`. Only **`eval/RELEASE-CHECK.md`** changes. Preserve all historical evidence and verify local report links.
+
+#### CI and handoff
+
+**User authorization:** publish `orin/final-go` as a PR to `main` in `irfanulhoquetaseen/Cloud-Sentinel`; **no merge**. Do not push directly to main, sync the official repository or deploy. Create a draft PR by default and inspect `test`, `adapters`, `compose`, `secrets` and `folder-guard` individually on its exact published head; record final results in the PR. Existing #91 CI/approval/merge records are historical, not current-head certification for this new PR.
+
+**State / next:** the final-GO decision, owner-confirmed provenance and passing local pytest are recorded. All 112 indexed artifact hashes plus two prior follow-up hashes and all local report links verify unchanged. Publish the report-only branch after the committed guard passes, inspect the five exact-head CI jobs and record their outcomes in the PR. Leave the PR open for review; no merge is authorized. No hosted demo, settings, fixtures, thresholds, models, benchmark data, screenshots or other files are changed.
+
+Manual verification: read the current verdict and confirmation table above, open the linked #90/#91 commits and Vercel status/deployment records, then compare the retained 24-check JSON and screenshots with their original timestamps. The production SHA is owner-confirmed; do not relabel it as independently observed runtime metadata or regenerate historical measurements to support this documentation-only update.
