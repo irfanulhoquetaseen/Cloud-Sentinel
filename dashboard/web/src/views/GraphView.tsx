@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BaseEdge, ReactFlow, MarkerType, Position, getBezierPath, useReactFlow, useStore, type Edge, type EdgeProps, type Node } from '@xyflow/react';
+import { BaseEdge, Controls, ReactFlow, MarkerType, Position, getBezierPath, useReactFlow, useStore, type Edge, type EdgeProps, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Network } from 'lucide-react';
+import { Bot, Cpu, Network, Wrench } from 'lucide-react';
 import type { AgentState } from '../api/types';
 import { api } from '../api/client';
 import { MetricHint, metric } from '../components/MetricHint';
@@ -12,6 +12,7 @@ import { livePoll } from '../utils/live';
 import { CALL_LABEL_GAP, confirmedGraphEdges, cyclicEdges, edgeWidth, layoutGraph } from '../utils/fleetGraph';
 
 const FIT = { padding: 0.16 };
+const NODE_ICONS = { agent: Bot, tool: Wrench, model: Cpu };
 
 type CallEdge = Edge<{ labelOffset: number }, 'call'>;
 
@@ -26,6 +27,7 @@ function CallEdgeView(props: EdgeProps<CallEdge>) {
       path={path}
       labelX={props.sourceX + 51}
       labelY={sourceY}
+      labelBgBorderRadius={5}
       labelBgPadding={[5, 3]}
       label={props.label}
       labelStyle={props.labelStyle}
@@ -68,23 +70,32 @@ export const GraphView: React.FC = () => {
 
     return layoutGraph({ nodes: graphNodes, edges: data?.edges ?? [] }).map((node) => {
       const state = states.get(node.id) ?? 'unknown';
-      const color = `var(--color-state-${state})`;
+      const Icon = NODE_ICONS[node.kind];
       return {
         id: node.id,
         width: 190,
         height: node.height,
         position: { x: node.x, y: node.y },
-        data: { label: (
-          <>
-            <span className="graph-node-kind">{node.kind}</span>
-            <strong title={node.label}>{node.label}</strong>
-            {node.kind === 'agent' && <span className="graph-node-state" style={{ color }}>{state}</span>}
-          </>
-        ) },
+        data: {
+          label: (
+            <span className="graph-node-content">
+              <span className="graph-node-icon"><Icon size={17} aria-hidden="true" /></span>
+              <span className="graph-node-copy">
+                <span className="graph-node-kind">{node.kind}</span>
+                <strong title={node.label}>{node.label}</strong>
+                {node.kind === 'agent' && (
+                  <span className="graph-node-state" style={{ color: `var(--color-state-${state})` }}>
+                    {state}
+                  </span>
+                )}
+              </span>
+            </span>
+          ),
+        },
+        ariaLabel: node.kind === 'agent' ? `${node.label}, agent, ${state}` : `${node.label}, ${node.kind}`,
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
         className: 'fleet-graph-node',
-        style: node.kind === 'agent' ? { borderInlineStartColor: color } : undefined,
       };
     });
   }, [data, fleet]);
@@ -117,7 +128,10 @@ export const GraphView: React.FC = () => {
           strokeDasharray: e.in_cycle ? '7 4' : undefined,
         },
         labelStyle: { fill: 'var(--color-text-primary)', fontFamily: 'var(--font-sans)', fontSize: 13, fontWeight: 600 },
-        labelBgStyle: { fill: 'var(--color-surface)' },
+        labelBgStyle: {
+          fill: 'var(--color-surface)',
+          stroke: e.in_cycle ? 'var(--color-state-killed)' : 'var(--color-border)',
+        },
       };
     });
   }, [graphEdges]);
@@ -128,7 +142,7 @@ export const GraphView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', width: '100%' }}>
       <PageHeader
         title="Fleet Graph"
-        summary={`Which agents call which tools and models, over the last 2 minutes. ${cycles.length ? `${cycles.length} cyclic edge${cycles.length === 1 ? '' : 's'} right now.` : 'No cycles right now.'}`}
+        summary="Calls between agents, tools and models over the last 2 minutes."
       />
 
       <Panel
@@ -141,10 +155,21 @@ export const GraphView: React.FC = () => {
         emptyMessage="Agents, tools and models appear here once spans arrive from the collector."
         onRetry={() => refetch()}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <div
+        <div className="fleet-graph">
+          <div className="fleet-graph-legend" aria-label="Graph legend">
+            <span className="fleet-graph-legend-item">
+              <span className="fleet-graph-line" aria-hidden="true" />
+              <MetricHint detail={metric.calls}>Call volume</MetricHint>
+            </span>
+            <span className="fleet-graph-legend-item">
+              <span className="fleet-graph-line fleet-graph-line-cycle" aria-hidden="true" />
+              <MetricHint detail={metric.graphCycles}>Confirmed loop</MetricHint>
+            </span>
+          </div>
+          <section
             data-testid="fleet-graph-canvas"
             className="fleet-graph-canvas"
+            aria-label="Fleet call graph"
           >
             <ReactFlow
               nodes={nodes}
@@ -158,21 +183,22 @@ export const GraphView: React.FC = () => {
               nodesConnectable={false}
               elementsSelectable={false}
               zoomOnScroll={false}
-              panOnDrag={false}
+              ariaLabelConfig={{
+                'controls.ariaLabel': 'Fleet graph controls',
+                'controls.zoomIn.ariaLabel': 'Zoom in',
+                'controls.zoomOut.ariaLabel': 'Zoom out',
+                'controls.fitView.ariaLabel': 'Fit graph to view',
+              }}
             >
               <FitGraph topology={topology} />
+              <Controls position="bottom-right" orientation="horizontal" showInteractive={false} fitViewOptions={FIT} />
             </ReactFlow>
-          </div>
-          <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', fontFamily: 'var(--font-sans)', fontSize: 'var(--type-micro-size)', color: 'var(--color-text-secondary)' }}>
-            <MetricHint detail={metric.calls}>Calls from agents to tools or models</MetricHint>
-            <span data-testid="fleet-graph-cycles" style={{ color: cycles.length ? 'var(--color-state-killed)' : undefined, fontWeight: cycles.length ? 700 : 400 }}>
-              <MetricHint detail={metric.graphCycles}>
-                {cycles.length === 0
-                  ? 'no cycles'
-                  : `${cycles.length} cyclic edge${cycles.length === 1 ? '' : 's'}: ${cycles.map((c) => `${c.source} → ${c.target}`).join(', ')}`}
-              </MetricHint>
-            </span>
-          </div>
+          </section>
+          <p data-testid="fleet-graph-cycles" className="fleet-graph-cycle-summary" data-has-cycles={cycles.length > 0}>
+            {cycles.length === 0
+              ? 'No confirmed loops in this window.'
+              : `${cycles.length} cyclic edge${cycles.length === 1 ? '' : 's'}: ${cycles.map((c) => `${c.source} → ${c.target}`).join(', ')}`}
+          </p>
         </div>
       </Panel>
     </div>

@@ -69,8 +69,12 @@ describe('GraphView', () => {
     });
     wrap();
     const offline = await screen.findByText('offline');
-    expect(within(offline.parentElement!).getByText('paused')).toBeInTheDocument();
+    expect(within(offline.closest('.fleet-graph-node') as HTMLElement).getByText('paused')).toBeInTheDocument();
     expect(await screen.findByTestId('fleet-graph-cycles')).toHaveTextContent('1 cyclic edge: beta → tool:orders_api');
+    expect(screen.getByText('Confirmed loop')).toBeInTheDocument();
+    const canvas = screen.getByRole('region', { name: 'Fleet call graph' });
+    expect(within(canvas).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
+    expect(within(canvas).getByRole('button', { name: 'Fit graph to view' })).toBeInTheDocument();
   });
 
   it('shows the empty state', async () => {

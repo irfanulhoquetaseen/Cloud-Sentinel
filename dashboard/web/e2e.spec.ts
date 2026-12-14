@@ -122,6 +122,13 @@ test('Fleet Graph shows cyclic calls and keeps its nodes in view after resizing'
   await expect(edges.nth(1)).toHaveCSS('stroke-dasharray', '7px, 4px');
   await expect(edges.nth(2)).toHaveCSS('stroke-dasharray', 'none');
   await expect(canvas.getByText('beta', { exact: true })).toBeVisible();
+  const viewport = canvas.locator('.react-flow__viewport');
+  const zoom = () => viewport.evaluate((element) => getComputedStyle(element).transform);
+  const fittedZoom = await zoom();
+  await canvas.getByRole('button', { name: 'Zoom out' }).click();
+  await expect.poll(zoom).not.toBe(fittedZoom);
+  await canvas.getByRole('button', { name: 'Fit graph to view' }).click();
+  await expect.poll(zoom).toBe(fittedZoom);
 
   await page.setViewportSize({ width: 960, height: 800 });
   await expect.poll(() => canvas.evaluate((element) => {
